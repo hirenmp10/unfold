@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound,redirect } from 'next/navigation'
 import { AuthForm,DemoAccess,type AuthMode } from '@/components/auth'
 import { PublicFooter,PublicHeader,demoEnabled } from '@/components/brand'
 import { ConnectionsView,Dashboard,Discovery,Empty } from '@/components/connections'
@@ -11,7 +11,8 @@ import { Moderation,Premium,Settings } from '@/components/settings'
 import { AppShell } from '@/components/shell'
 import { Button } from '@/components/ui/button'
 import type { AdminData,Connections,Person,Recommendation } from '@/lib/model'
-import { configured } from '@/lib/supabase-server'
+import { configured,session } from '@/lib/supabase-server'
+import { hasRecentRecovery } from '@/lib/recovery'
 import { protectedPage,query } from '@/services/pages'
 
 const authPages=['login','register','forgot-password','reset-password']
@@ -27,7 +28,14 @@ export async function generateMetadata({params}:Props):Promise<Metadata> {
 export default async function Page({params,searchParams}:Props) {
   const {page}=await params
   const search=await searchParams
-  if (authPages.includes(page)) return <><PublicHeader/><main className="auth-main" id="main"><AuthForm mode={page as AuthMode} ready={configured()} demo={demoEnabled} expired={search.link==='expired'}/></main><PublicFooter/></>
+  if (authPages.includes(page)) {
+    const ready=configured()
+    if (page==='reset-password'&&ready) {
+      const {data}=await (await session()).auth.getClaims()
+      if (!hasRecentRecovery(data?.claims.amr)) redirect('/forgot-password')
+    }
+    return <><PublicHeader/><main className="auth-main" id="main"><AuthForm mode={page as AuthMode} ready={ready} demo={demoEnabled} expired={search.link==='expired'} resetDone={page==='login'&&search.reset==='success'}/></main><PublicFooter/></>
+  }
   if (legalPages.includes(page)) return <><PublicHeader/><main id="main"><Legal kind={page as 'privacy'|'terms'|'support'}/></main><PublicFooter/></>
   if (page==='demo'&&demoEnabled) return <><PublicHeader/><main id="main"><DemoAccess ready={configured()}/></main><PublicFooter/></>
   if (!accountPages.includes(page)) notFound()
@@ -50,7 +58,7 @@ export default async function Page({params,searchParams}:Props) {
       break
     }
     case 'onboarding': case 'profile': content=<ProfileEditor member={member} editing={page==='profile'}/>;break
-    case 'settings': content=<Settings initial={member} initialBlocks={member.deleting?[]:await query<Person[]>(db,'u_blocks')}/>;break
+    case 'settings': content=<Settings initial={member} initialBlocks={member.deleting||member.suspended?[]:await query<Person[]>(db,'u_blocks')}/>;break
     case 'premium': content=<Premium initial={member}/>;break
     case 'admin': content=<Moderation initial={await query<AdminData>(db,'u_admin')}/>;break
   }

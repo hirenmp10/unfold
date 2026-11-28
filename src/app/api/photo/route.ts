@@ -12,7 +12,8 @@ async function update(request:NextRequest,remove:boolean) {
     if (!user) throw new RequestError(401,'Sign in to continue.')
     const active=await db.rpc('u_me')
     if (active.error) rpcError(active.error)
-    if (active.data?.moderator) throw new RequestError(403,'Photos are unavailable for this account.')
+    if (active.data?.moderator || active.data?.suspended || active.data?.deleting) throw new RequestError(403,'Photos are unavailable for this account.')
+    if (active.data?.is_demo) throw new RequestError(403,'Shared evaluator portraits are managed by the operator.')
     const service=storageService()
     const bucket=service.storage.from(mediaBucket)
     const version=remove ? null : randomUUID()
@@ -35,7 +36,9 @@ async function update(request:NextRequest,remove:boolean) {
     }
     const result=await service.rpc('u_set_media',{p_user:user.id,p_version:version})
     if (result.error) {
-      if (path) await bucket.remove([path])
+      // A transport failure can occur after the database committed the pointer.
+      // Only remove the new object for an explicit database rejection.
+      if (path && result.error.code==='42501') await bucket.remove([path])
       rpcError(result.error)
     }
     if (result.data) {

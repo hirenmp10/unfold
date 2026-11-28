@@ -2,7 +2,7 @@ import type { ProfileInput } from './schema'
 import type { factorOrder } from './options'
 
 export type Member = Pick<ProfileInput,'name'|'city'|'gender'|'pronouns'|'prompt'|'prompt_kind'> & {
-  id:string; birth_date:string; completed:boolean; deleting:boolean; discovery:boolean; photo_enabled:boolean; notifications:boolean; moderator:boolean; is_demo:boolean;
+  id:string; birth_date:string; completed:boolean; deleting:boolean; suspended:boolean; discovery:boolean; photo_enabled:boolean; notifications:boolean; moderator:boolean; is_demo:boolean;
   has_photo:boolean; plan:'monthly'|'quarterly'|null;
   preferences:Omit<ProfileInput,'name'|'city'|'gender'|'pronouns'|'prompt'|'prompt_kind'|'photo_enabled'|'discovery'>|null;
 }
@@ -14,12 +14,12 @@ export type Compatibility = {
 }
 export type Recommendation = Card & { slot:number; compatibility:Compatibility }
 export type Person = { id:string; name:string }
-export type Connection = { id:string; name:string; other_id:string; ended:boolean; chat:boolean; stage:string; unread:number }
+export type Connection = { id:string; name:string; other_id:string|null; ended:boolean; chat:boolean; stage:string; unread:number }
 export type Connections = { incoming:Card[]; outgoing:Person[]; matches:Connection[] }
 export type Journey = {
   id:string; me:string; other:Card; question:string; options:string[];
   my_icebreaker:string|null; their_icebreaker:string|null; my_answer:string|null; their_answer:string|null;
-  skipped:boolean; chat:boolean; my_photo:boolean|null; photo_enabled:boolean; has_photo:boolean; photos:boolean;
+  skipped:boolean; chat:boolean; my_photo:boolean|null; photo_enabled:boolean; has_photo:boolean; own_photo_version:string|null; photos:boolean;
 }
 export type Message = { id:number; match_id:string; sender:string; body:string; created_at:string }
 export type Report = {

@@ -87,7 +87,7 @@ async function main() {
       const email=account?.email ?? `${name.toLowerCase()}.fixture@example.com`
       const dob=`${2026-age}-04-12`
       const created=await service.auth.admin.createUser({email,password:account?demoPassword:randomBytes(24).toString('hex'),email_confirm:true,
-        user_metadata:{birth_date:dob,adult:true,privacy:true},app_metadata:{unfold_demo:true,unfold_moderator:index===2,unfold_seed:'v1'}})
+        user_metadata:{birth_date:dob,adult:true,privacy:true},app_metadata:{unfold_demo:true,unfold_moderator:index===2,unfold_seed:'v1',unfold_public_login:Boolean(account)}})
       if (created.error||!created.data.user) throw new Error(`Could not create fixture ${name}: ${created.error?.message ?? 'no identity'}`)
       const who=created.data.user.id
       ids[name]=who

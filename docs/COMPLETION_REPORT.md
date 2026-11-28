@@ -39,19 +39,19 @@ Shared evaluator password is `UnfoldDemo2026!`. Start at `/demo` and open a sepa
 
 ## Checks executed
 
-See the verification table below for actual local results. The one-command Supabase Docker boot was limited by workspace disk capacity. Verification used PostgreSQL 17 with Supabase Auth, PostgREST, Storage and Realtime running locally, plus a local email catcher. The managed Sites preview relay timed out. Browser checks and screenshots came from Chromium running Playwright against the locally served Next.js app.
+Verification used PostgreSQL 17 with Supabase Auth, PostgREST, Storage, Realtime and a local email catcher. The one-command Supabase Docker boot was limited by workspace disk capacity. Chromium exercised the locally served Next.js production build. [Severity-ranked findings](AUDIT_REPORT.md)
 
 | Check | Result |
 | --- | --- |
 | ESLint and TypeScript | Passed |
-| Vitest | Passed, 7 tests |
+| Vitest | Passed, 9 tests |
 | Next.js optimized production build | Passed |
-| PostgreSQL | Passed, 41 assertions and authorization denials plus Auth trigger and transactional checks |
-| Concurrent reciprocal interest | Two authenticated sessions committed exactly one match |
-| Playwright against the production build | Passed, 5 tests including an authenticated WebSocket message and local email recovery |
+| PostgreSQL | Passed, 62 assertions on fresh and upgraded databases |
+| Concurrent PostgreSQL sessions | Four cases passed covering reciprocal interest, send retries, block/send and deletion/report ordering |
+| Playwright against the production build | Passed, 5 tests including an authenticated WebSocket message, lost-response retry, consent revocation and local email recovery |
 | Realtime Postgres Changes | Authenticated WebSocket delivery verified in Chromium and independently with the Supabase SDK |
 
-Security checks exercised staff privilege and cohort scoping, rejection of early scenario and photo actions, wrong-user read denials, direct private Storage access denial, two-person and revocable consent, cross-origin rejection, block enforcement and deleted-account login denial. Use the isolated hosted smoke checklist to validate provider-managed configuration.
+Security checks exercised credential protection through direct Supabase Auth, staff privilege and cohort scoping, rejection of early scenario and photo actions, wrong-user read denials, direct private Storage access denial, two-person and revocable consent, cross-origin rejection, block enforcement and deleted-account login denial. Use the isolated hosted smoke checklist to validate provider-managed configuration.
 
 ## Deployment and candidate decisions
 

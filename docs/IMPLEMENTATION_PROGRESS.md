@@ -9,4 +9,4 @@
 | Quality | Lint, strict types, Vitest, production build, SQL and Chrome browser QA. Actual screenshots included. |
 | Submission | Setup, demo, architecture, product strategy, legal research, form answer draft, and interview preparation are in the repository. Vercel and GitHub publication are pending authorized external accounts. |
 
-For exact run results and remaining external checks see [Completion report](COMPLETION_REPORT.md). For the next authorized publication steps see [Deployment](DEPLOYMENT.md).
+A follow-up audit added forward migrations for identity, photo consent, reports and messaging, and added Chromium and concurrent database regressions. See [Audit report](AUDIT_REPORT.md) and [Completion report](COMPLETION_REPORT.md) for verification and remaining external checks. For the next authorized publication steps see [Deployment](DEPLOYMENT.md).

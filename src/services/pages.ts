@@ -13,10 +13,10 @@ export async function protectedPage(page:string) {
   if (result.error?.code==='42501') return null
   if (result.error) rpcError(result.error)
   const member=result.data as Member
-  if (member.deleting && page!=='settings') redirect('/settings')
+  if ((member.deleting || member.suspended) && page!=='settings') redirect('/settings')
   if (page==='admin'&&!member.moderator) redirect('/home')
-  if (member.moderator&&page!=='admin') redirect('/admin')
-  if (!member.completed&&!member.deleting&&!['onboarding','settings','admin'].includes(page)) redirect('/onboarding')
+  if (member.moderator&&!member.suspended&&page!=='admin') redirect('/admin')
+  if (!member.completed&&!member.deleting&&!member.suspended&&!['onboarding','settings','admin'].includes(page)) redirect('/onboarding')
   if (member.completed&&page==='onboarding') redirect('/profile')
   return {db,member}
 }

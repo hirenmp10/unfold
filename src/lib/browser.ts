@@ -8,8 +8,21 @@ export class ApiError extends Error {
 
 export async function api<T>(operation:Operation, payload:unknown={}) {
   const response=await fetch(`/api/${operation}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'})
-  const result=await response.json()
-  if (!response.ok) throw new ApiError(response.status,result.error || 'Could not complete the request.')
+    .catch(()=>{throw new ApiError(503,'Could not reach UNFOLD. Try again.')})
+  return readResponse<T>(response)
+}
+
+export async function readResponse<T>(response:Response):Promise<T> {
+  const unreadable=Symbol()
+  const result:unknown=await response.json().catch(()=>unreadable)
+  if (!response.ok) {
+    const detail=result && typeof result==='object' && 'error' in result && typeof result.error==='string'
+      ? result.error : 'Could not complete the request.'
+    throw new ApiError(response.status,detail)
+  }
+  if (result===unreadable) {
+    throw new ApiError(503,'The application service returned an unexpected response.')
+  }
   return result as T
 }
 

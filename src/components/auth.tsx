@@ -1,6 +1,5 @@
 'use client'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useState,type FormEvent } from 'react'
 import { KeyRound, Leaf } from 'lucide-react'
 import { api } from '@/lib/browser'
@@ -17,8 +16,7 @@ const copies={
   'reset-password':['Choose a new password.','Use at least 10 characters.','Save password'],
 } as const
 
-export function AuthForm({mode,demo,ready,expired}:{mode:AuthMode;demo:boolean;ready:boolean;expired:boolean}) {
-  const router=useRouter()
+export function AuthForm({mode,demo,ready,expired,resetDone}:{mode:AuthMode;demo:boolean;ready:boolean;expired:boolean;resetDone:boolean}) {
   const [done,setDone]=useState('')
   const {busy,notice,act}=useFeedback()
   const [title,body,action]=copies[mode]
@@ -32,17 +30,17 @@ export function AuthForm({mode,demo,ready,expired}:{mode:AuthMode;demo:boolean;r
         const model=registration.safeParse({email,password,birth_date:input.get('birth_date'),adult:input.has('adult'),privacy:input.has('privacy')})
         if (!model.success) throw new Error(model.error.issues[0]?.message)
         const response=await api<{signedIn:boolean}>('register',model.data)
-        if (response.signedIn) router.replace('/onboarding')
+        if (response.signedIn) window.location.replace('/onboarding')
         else setDone('Check your email for the confirmation link. Open it in this browser to finish creating your account.')
       } else if (mode==='forgot-password') {
         await api('forgot',{email})
         setDone('If the address has an account, a reset link is on its way. Open it in this browser.')
       } else if (mode==='reset-password') {
         await api('reset',{password})
-        router.replace('/home')
+        window.location.replace('/login?reset=success')
       } else {
         await api('login',{email,password})
-        router.replace('/home')
+        window.location.replace('/home')
       }
     })
   }
@@ -51,6 +49,7 @@ export function AuthForm({mode,demo,ready,expired}:{mode:AuthMode;demo:boolean;r
     <span className="feature-icon">{mode.includes('password')?<KeyRound size={22}/>:<Leaf size={22}/>}</span>
     <h1>{title}</h1><p>{body}</p>
     {!ready&&<Feedback notice={{text:'Account access will be available once Supabase is configured.',error:true}}/>}
+    {resetDone&&<Feedback notice={{text:'Password updated. Sign in with the new password.',error:false}}/>}
     {expired&&<Feedback notice={{text:'This sign-in or reset link has expired. Request a new link.',error:true}}/>}
     {done?<Feedback notice={{text:done,error:false}}/>:<form className="form-stack" onSubmit={submit}>
       {mode!=='reset-password'&&<label>Email address<input name="email" type="email" autoComplete="email" maxLength={254} required/></label>}
@@ -68,14 +67,13 @@ export function AuthForm({mode,demo,ready,expired}:{mode:AuthMode;demo:boolean;r
 }
 
 export function DemoAccess({ready}:{ready:boolean}) {
-  const router=useRouter()
   const {busy,notice,act}=useFeedback()
   function signIn(email:string) {
-    void act(async()=>{await api('login',{email,password:demoPassword});router.replace(email===demoAccounts[2].email?'/admin':'/home')})
+    void act(async()=>{await api('login',{email,password:demoPassword});window.location.replace(email===demoAccounts[2].email?'/admin':'/home')})
   }
   return <div className="content-wrap demo-page">
     <span className="eyebrow">EVALUATOR ACCESS</span><h1>Try UNFOLD together.</h1>
-    <p className="page-intro">Open a private browser window for the second member. All names, portraits and conversations in the demo are fictional.</p>
+    <p className="page-intro">Open a private browser window for the second member. The starting profiles and portraits are fictional. These accounts are shared, so use fictional information in messages and reports.</p>
     {!ready&&<Feedback notice={{text:'Set up Supabase and seed the evaluator accounts to use this demo.',error:true}}/>}
     <div className="demo-grid">{demoAccounts.map(account=><article className="panel" key={account.email}><span className="eyebrow">{account.role}</span><h2>{account.label}</h2><p className="account-email">{account.email}</p><Button variant="outline" disabled={busy||!ready} onClick={()=>signIn(account.email)}>Continue as {account.label}</Button></article>)}</div>
     <p>Shared demo password <code>{demoPassword}</code></p><Feedback notice={notice}/>

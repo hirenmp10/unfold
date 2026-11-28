@@ -159,7 +159,9 @@ select { appearance:none;background-image:linear-gradient(45deg,transparent 50%,
 .avatar[data-slot="3"] { background:var(--surface2) }
 .cards { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;align-items:start }
 .profile-card { padding:17px;display:grid;gap:13px }
-.card-top,.identity { display:flex;align-items:center;gap:9px }
+.card-top,.identity { display:flex;align-items:center;min-width:0;gap:9px }
+.card-top>div,.identity>div,.list-row>span { min-width:0;overflow-wrap:anywhere }
+.list-row>.button { flex-shrink:0 }
 .card-top h2,.card-top h3 { margin:0;font-family:Fraunces,Georgia,serif;font-size:1.55rem;font-weight:400;line-height:1.05;letter-spacing:-.035em }
 .score { margin-left:auto;padding:4px 8px;border-radius:999px;background:var(--sage);color:var(--sage-ink);font-size:.78rem;font-weight:850;white-space:nowrap }
 .pills { display:flex;gap:5px;flex-wrap:wrap }
@@ -241,8 +243,8 @@ fieldset legend { margin-bottom:8px;font-weight:800;font-size:.92rem }
   .shell { display:block }
   .side { z-index:5;position:sticky;top:0;height:auto;padding:0 8px;border:0;border-bottom:1px solid var(--line) }
   .side .brand,.side-bottom { display:none }
-  .app-nav { display:flex;overflow-x:auto;gap:0;padding:3px 0 }
-  .app-nav a { flex:0 0 auto;padding:7px 7px;gap:4px;flex-direction:column;font-size:.74rem }
+  .app-nav { grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:3px 0 }
+  .app-nav a { justify-content:center;padding:5px 2px;gap:2px;min-height:44px;text-align:center;flex-direction:column;font-size:.72rem }
   .app-top { min-height:46px;padding-block:2px }
   .app-top .brand { display:inline-flex;margin-right:auto }
   .app-content { padding-top:22px }
@@ -252,8 +254,10 @@ fieldset legend { margin-bottom:8px;font-weight:800;font-size:.92rem }
   .hero-caption { bottom:12px;left:12px;max-width:calc(100% - 24px) }
   .panel { padding:17px }
   .section-title { align-items:start }
-  .app-nav a { flex:1 0 auto }
+
 }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after { scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important }
 }
+
+@media(max-width:360px) { .app-nav { grid-template-columns:repeat(3,minmax(0,1fr)) } }

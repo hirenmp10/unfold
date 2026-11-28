@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect,useState,type ChangeEvent,type FormEvent } from 'react'
 import { LockKeyhole } from 'lucide-react'
-import { api } from '@/lib/browser'
+import { api,readResponse } from '@/lib/browser'
 import type { Member } from '@/lib/model'
 import { availability,cities,communications,genders,intentions,interests,prompts,values } from '@/lib/options'
 import { profile,type ProfileInput } from '@/lib/schema'
@@ -27,10 +27,17 @@ function Choices<T extends string>({title,options,selected,update,max}:{title:st
     onChange={event=>update(event.target.checked?[...selected,option]:selected.filter(item=>item!==option))}/>{option}</label>)}</div><small>Choose up to {max}.</small></fieldset>
 }
 
-export function Photo({person,match,nonce=0,alt,size=140}:{person:string;match?:string;nonce?:number;alt:string;size?:number}) {
+export function Photo({person,match,version,nonce=0,alt,size=140,onReady}:{
+  person:string;match?:string;version?:string;nonce?:number;alt:string;size?:number;onReady?:()=>void
+}) {
+  const [failedSource,setFailedSource]=useState<string>()
   const query=new URLSearchParams({v:String(nonce)})
   if (match) query.set('match',match)
-  return <Image unoptimized className="member-photo" src={`/api/photo/${person}?${query}`} width={size} height={size} alt={alt}/>
+  if (version) query.set('version',version)
+  const source=`/api/photo/${person}?${query}`
+  return failedSource===source?<p role="status">Photo unavailable. Refresh to try again.</p>:
+    <Image unoptimized className="member-photo" src={source} width={size} height={size} alt={alt}
+      onLoad={onReady} onError={()=>setFailedSource(source)}/>
 }
 
 function PhotoPicker({member,hasPhoto,setHasPhoto}:{member:Member;hasPhoto:boolean;setHasPhoto:(value:boolean)=>void}) {
@@ -43,8 +50,7 @@ function PhotoPicker({member,hasPhoto,setHasPhoto}:{member:Member;hasPhoto:boole
     void act(async()=>{
       if (file.size>4*1024*1024) throw new Error('Choose a photo under 4 MB.')
       const response=await fetch('/api/photo',{method:'POST',headers:{'Content-Type':file.type},body:file})
-      const data=await response.json()
-      if (!response.ok) throw new Error(data.error)
+      await readResponse(response)
       setHasPhoto(true)
       setNonce(old=>old+1)
     },'Photo saved privately.')
@@ -52,14 +58,15 @@ function PhotoPicker({member,hasPhoto,setHasPhoto}:{member:Member;hasPhoto:boole
   function remove() {
     void act(async()=>{
       const response=await fetch('/api/photo',{method:'DELETE'})
-      if (!response.ok) throw new Error((await response.json()).error)
+      await readResponse(response)
       setHasPhoto(false)
     },'Photo removed. Any old sharing permission has expired.')
   }
   return <div className="photo-picker">
     {hasPhoto&&<Photo person={member.id} nonce={nonce} alt="Your private profile photo"/>}
+    {member.is_demo?<p>Shared evaluator portraits are supplied with the demo.</p>:<>
     <label>Private profile photo<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={upload}/><small>Optional. Choose a still JPEG, PNG or WebP up to 4 MB. Replacing a photo resets its sharing permission.</small></label>
-    {hasPhoto&&<Button variant="outline" size="small" type="button" onClick={remove} disabled={busy}>Remove photo</Button>}<Feedback notice={notice}/>
+    {hasPhoto&&<Button variant="outline" size="small" type="button" onClick={remove} disabled={busy}>Remove photo</Button>}</>}<Feedback notice={notice}/>
   </div>
 }
 

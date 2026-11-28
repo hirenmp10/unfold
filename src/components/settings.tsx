@@ -1,6 +1,5 @@
 'use client'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useState,type FormEvent } from 'react'
 import { Download, ShieldCheck, Sparkles } from 'lucide-react'
 import { api } from '@/lib/browser'
@@ -14,7 +13,6 @@ export function Settings({initial,initialBlocks}:{initial:Member;initialBlocks:P
   const [member,setMember]=useState(initial)
   const [blocked,setBlocked]=useState(initialBlocks)
   const [confirmation,setConfirmation]=useState('')
-  const router=useRouter()
   const {busy,notice,act}=useFeedback()
   function update(key:'p_discovery'|'p_photo'|'p_notifications',value:boolean) {
     void act(async()=>setMember(await api<Member>('settings',{[key]:value})),'Preference saved.')
@@ -32,11 +30,12 @@ export function Settings({initial,initialBlocks}:{initial:Member;initialBlocks:P
   }
   function remove(event:FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    void act(async()=>{await api('delete',{confirm:confirmation});router.replace('/');router.refresh()})
+    void act(async()=>{await api('delete',{confirm:confirmation});window.location.replace('/')})
   }
   return <div className="section-stack form-width">
     <PageHeading title="Settings and safety.">Manage what you share, who can reach you, and what happens to your data.</PageHeading><Feedback notice={notice}/>
-    {!member.deleting&&<>
+    {member.suspended&&<p role="status">This account is suspended. You can delete your account or contact <Link className="text-link" href="/support">Support</Link>.</p>}
+    {!member.deleting&&!member.suspended&&<>
       <section className="panel"><h2>Discovery and privacy</h2>
         <div className="form-stack">
           <label className="check-label"><input type="checkbox" checked={member.discovery} disabled={busy} onChange={event=>update('p_discovery',event.target.checked)}/><span>Show my profile in recommendations<small className="block">Turn this off to pause new introductions. Existing connections continue.</small></span></label>

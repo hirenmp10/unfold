@@ -1,6 +1,8 @@
 import 'server-only'
 import { NextRequest } from 'next/server'
 import { operations, type Operation } from '@/lib/schema'
+import { hasRecentRecovery } from '@/lib/recovery'
+import { demoAccounts } from '@/lib/options'
 import { mediaBucket, session, storageService } from '@/lib/supabase-server'
 import { RequestError, rpcError } from './http'
 
@@ -23,19 +25,27 @@ export async function runOperation(name:Operation, input:unknown, request:NextRe
   if (name==='forgot') {
     callback.searchParams.set('next','reset-password')
     const {email}=operations.forgot.parse(input)
+    if (demoAccounts.some(account=>account.email===email.toLowerCase())) return {}
     const result=await db.auth.resetPasswordForEmail(email,{redirectTo:callback.href})
     if (result.error?.status===429) throw new RequestError(429,'Wait before requesting another reset link.')
     if (result.error && (result.error.status ?? 0)>=500) throw new RequestError(503,'Email delivery is temporarily unavailable.')
     return {}
   }
   if (name==='reset') {
-    const result=await db.auth.updateUser(operations.reset.parse(input))
+    const payload=operations.reset.parse(input)
+    const {data}=await db.auth.getClaims()
+    if (!hasRecentRecovery(data?.claims.amr)) {
+      throw new RequestError(403,'Open a recent UNFOLD password recovery link before choosing a password.')
+    }
+    const result=await db.auth.updateUser(payload)
     if (result.error) throw new RequestError(400,'Request a new reset link and choose a different password.')
-    await db.auth.signOut({scope:'others'})
+    const signedOut=await db.auth.signOut({scope:'global'})
+    if (signedOut.error) console.error('unfold: auth session revocation failed after password reset')
     return {}
   }
   if (name==='logout') {
-    await db.auth.signOut({scope:'local'})
+    const signedOut=await db.auth.signOut({scope:'local'})
+    if (signedOut.error) throw new RequestError(503,'Could not sign out. Try again.')
     return {}
   }
   const {data:{user}}=await db.auth.getUser()
@@ -43,7 +53,7 @@ export async function runOperation(name:Operation, input:unknown, request:NextRe
   if (name==='delete') {
     operations.delete.parse(input)
     const service=storageService()
-    const prepared=await db.rpc('u_prepare_delete')
+    const prepared=await service.rpc('u_prepare_delete',{p_user:user.id})
     if (prepared.error) rpcError(prepared.error)
     const bucket=service.storage.from(mediaBucket)
     let objects

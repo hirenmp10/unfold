@@ -14,6 +14,8 @@ import { Photo } from './profile'
 import { PageHeading } from './shell'
 import { Button } from './ui/button'
 
+const isUnavailable=(error:unknown)=>error instanceof ApiError && (error.status===403||error.status===401)
+
 function AnswerPair({mine,theirs,name}:{mine:string;theirs:string;name:string}) {
   const reduced=useReducedMotion()
   return <motion.div className="journey-answers" initial={reduced?false:{opacity:0}} animate={{opacity:1}} transition={{duration:.22}}><div><strong>You</strong><p>{mine}</p></div><div><strong>{name}</strong><p>{theirs}</p></div></motion.div>
@@ -23,24 +25,56 @@ export function JourneyView({initial}:{initial:Journey}) {
   const router=useRouter()
   const [journey,setJourney]=useState(initial)
   const [closed,setClosed]=useState(false)
+  const [previewedVersion,setPreviewedVersion]=useState<string>()
+  const [refreshFailed,setRefreshFailed]=useState(false)
+  const mutation=useRef(false)
+  const requestId=useRef(0)
   const {busy,notice,act}=useFeedback()
   const refresh=useCallback(async()=>{
-    try { setJourney(await api<Journey>('journey',{p_match:initial.id})) }
-    catch(error) {
-      if (error instanceof ApiError && (error.status===403||error.status===401)) setClosed(true)
-      else throw error
+    if (mutation.current) return
+    const id=++requestId.current
+    try {
+      const current=await api<Journey>('journey',{p_match:initial.id})
+      if (id!==requestId.current) return
+      setRefreshFailed(false)
+      setJourney(current)
+    } catch(error) {
+      if (id!==requestId.current) return
+      if (isUnavailable(error)) { setClosed(true);return }
+      setRefreshFailed(true)
+      throw error
     }
   },[initial.id])
   useEffect(()=>{
-    const interval=window.setInterval(()=>{if (!document.hidden) void refresh().catch(()=>{})},5000)
-    return ()=>window.clearInterval(interval)
+    const update=()=>{if (!document.hidden) void refresh().catch(()=>{})}
+    const interval=window.setInterval(update,5000)
+    document.addEventListener('visibilitychange',update)
+    return ()=>{
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange',update)
+      requestId.current++
+    }
   },[refresh])
 
   function progress(step:'icebreaker'|'scenario'|'skip'|'photo'|'end',value='',success?:string) {
     void act(async()=>{
-      const data=await api<Journey>('progress',{p_match:journey.id,p_step:step,p_value:value})
-      if (step==='end') router.replace('/connections')
-      else setJourney(data)
+      mutation.current=true
+      requestId.current++
+      if (step==='photo'&&value==='no') setJourney(previous=>({...previous,photos:false}))
+      try {
+        const data=await api<Journey>('progress',{
+          p_match:journey.id,p_step:step,p_value:value,
+          p_photo_version:step==='photo'&&value==='yes' ? journey.own_photo_version : undefined,
+        })
+        if (step==='end') router.replace('/connections')
+        else {
+          setRefreshFailed(false)
+          setJourney(data)
+        }
+      } catch(error) {
+        if (isUnavailable(error)) { setClosed(true);return }
+        throw error
+      } finally { mutation.current=false }
     },success)
   }
 
@@ -53,6 +87,7 @@ export function JourneyView({initial}:{initial:Journey}) {
     <ol className="journey-progress" aria-label="Journey progress">{[['Connected',true],['Icebreaker',iceDone],['Scenario',scenarioDone],['Chat',journey.chat]].map(([step,done])=><li key={String(step)} data-done={done}>{step}</li>)}</ol>
     <div className="row-actions"><Button type="button" size="small" variant="outline" disabled={busy} onClick={()=>void act(refresh)}><RefreshCw size={15}/> Refresh journey</Button><Link href="/connections" className="text-link">All connections</Link></div>
     <Feedback notice={notice}/>
+    {refreshFailed&&<p role="status">Journey status could not refresh. Shared photos are hidden while access is checked.</p>}
     <section className="panel"><h2>Icebreaker</h2><p>{icebreaker}</p>
       {iceDone?<AnswerPair mine={journey.my_icebreaker!} theirs={journey.their_icebreaker!} name={name}/>:journey.my_icebreaker?<p className="inline-status">Answer saved. Both responses appear after {name} answers.</p>:
         <form className="form-stack" onSubmit={event=>{event.preventDefault();progress('icebreaker',String(new FormData(event.currentTarget).get('answer')),'Icebreaker answer saved.')}}>
@@ -72,17 +107,28 @@ export function JourneyView({initial}:{initial:Journey}) {
       {scenarioDone&&<div className="form-stack">
         {!journey.photo_enabled?<p>Photo participation is disabled. <Link className="text-link" href="/settings">Manage privacy settings</Link>.</p>:
           !journey.has_photo?<p><Link className="text-link" href="/profile">Upload a photo</Link> if you’d like the option to share it.</p>:
-          <div className="row-actions">{journey.my_photo!==true&&<Button type="button" size="small" disabled={busy} onClick={()=>progress('photo','yes','Your choice was saved.')}>Agree to reveal</Button>}
-            {journey.my_photo!==false&&<Button type="button" size="small" variant="outline" disabled={busy} onClick={()=>progress('photo','no','Your photo will stay private.')}>{journey.my_photo?'Withdraw photo permission':'Keep photos private'}</Button>}
-          </div>}
+          <>
+            {!journey.my_photo&&journey.own_photo_version&&<Photo person={journey.me} version={journey.own_photo_version}
+              alt="Preview of the photo you would share" size={96} onReady={()=>setPreviewedVersion(journey.own_photo_version ?? undefined)}/>}
+            <div className="row-actions">
+              {journey.my_photo!==true&&<Button type="button" size="small"
+                disabled={busy||!journey.own_photo_version||previewedVersion!==journey.own_photo_version}
+                onClick={()=>progress('photo','yes','Your choice was saved.')}>Agree to reveal</Button>}
+              {journey.my_photo!==false&&<Button type="button" size="small" variant="outline" disabled={busy}
+                onClick={()=>progress('photo','no','Your photo will stay private.')}>{journey.my_photo?'Withdraw photo permission':'Keep photos private'}</Button>}
+            </div>
+          </>}
         {journey.my_photo===true&&!journey.photos&&<p>Your permission is saved. Photos stay hidden until both people agree.</p>}
         {journey.my_photo===false&&<p>You chose to keep photos private.</p>}
       </div>}
       {!scenarioDone&&<p>Photo sharing becomes available after both people answer the shared scenario.</p>}
-      {journey.photos&&<div className="journey-photos"><Photo person={journey.me} match={journey.id} alt="Your shared photo"/><Photo person={journey.other.id} match={journey.id} alt={`${name}’s shared photo`}/></div>}
+      {journey.photos&&!refreshFailed&&<div className="journey-photos"><Photo person={journey.me} match={journey.id} alt="Your shared photo"/><Photo person={journey.other.id} match={journey.id} alt={`${name}’s shared photo`}/></div>}
     </section>
     {journey.chat?<Chat match={journey.id} me={journey.me} other={journey.other.id} name={name}/>:<section className="panel"><h2>Continue to chat</h2><p>After the shared scenario, chat is available automatically. You can also both choose to skip the activities and open chat now.</p>
-      <div className="row-actions mt-3"><Button type="button" variant="outline" size="small" disabled={busy||journey.skipped} onClick={()=>progress('skip','', 'Your preference to open chat is saved.')}><MessageCircle size={15}/>{journey.skipped?'Waiting for their choice':'Choose to open chat'}</Button></div>
+      <div className="row-actions mt-3">{journey.skipped?<>
+        <p>Your choice is saved. Waiting for their choice.</p>
+        <Button type="button" variant="outline" size="small" disabled={busy} onClick={()=>progress('skip','no','Chat request withdrawn.')}>Withdraw chat request</Button>
+      </>:<Button type="button" variant="outline" size="small" disabled={busy} onClick={()=>progress('skip','', 'Your preference to open chat is saved.')}><MessageCircle size={15}/>Choose to open chat</Button>}</div>
     </section>}
     <SafetyActions target={journey.other.id} onBlocked={()=>router.replace('/connections')} onEnd={()=>progress('end')}/>
   </div>
@@ -92,32 +138,45 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
   const [messages,setMessages]=useState<Message[]>([])
   const [older,setOlder]=useState(true)
   const [initial,setInitial]=useState(true)
+  const [refreshProblem,setRefreshProblem]=useState(false)
   const [unavailable,setUnavailable]=useState(false)
   const [reported,setReported]=useState<number>()
   const [draft,setDraft]=useState('')
-  const {act,busy,notice,setNotice}=useFeedback()
-  const bottom=useRef<HTMLDivElement>(null)
+  const pendingSend=useRef<{id:string;body:string}|undefined>(undefined)
+  const {act,busy,notice}=useFeedback()
+  const history=useRef<HTMLDivElement>(null)
+  const revoked=useRef(false)
+  const invalidate=useCallback(()=>{
+    revoked.current=true
+    setMessages([])
+    setDraft('')
+    setUnavailable(true)
+  },[])
+  const merge=useCallback((received:Message[])=>{
+    if (revoked.current) return
+    setMessages(existing=>{
+      const ordered=new Map(existing.map(message=>[message.id,message]))
+      received.forEach(message=>ordered.set(message.id,message))
+      return Array.from(ordered.values()).sort((a,b)=>a.id-b.id)
+    })
+  },[])
 
   const refresh=useCallback(async()=>{
+    if (revoked.current) return
     try {
       const latest=await api<Message[]>('messages',{p_match:match})
-      setMessages(existing=>{
-        const ordered=new Map(existing.map(message=>[message.id,message]))
-        latest.forEach(message=>ordered.set(message.id,message))
-        return Array.from(ordered.values()).sort((a,b)=>a.id-b.id)
-      })
+      merge(latest)
       if (latest.length<40) setOlder(false)
       setInitial(false)
+      setRefreshProblem(false)
     } catch(error) {
-      if (error instanceof ApiError&&(error.status===403||error.status===401)) {
-        setMessages([])
-        setUnavailable(true)
-      } else throw error
+      if (isUnavailable(error)) invalidate()
+      else { setRefreshProblem(true);throw error }
     }
-  },[match])
+  },[match,merge,invalidate])
 
   useEffect(()=>{
-    const update=()=>void refresh().catch(()=>setNotice({text:'Messages could not refresh. Retrying shortly.',error:true}))
+    const update=()=>void refresh().catch(()=>{})
     update()
     const db=realtimeClient()
     let subscription:RealtimeChannel|undefined
@@ -140,50 +199,66 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
       window.clearInterval(timer)
       if(db&&subscription) void db.removeChannel(subscription)
     }
-  },[match,refresh,setNotice])
+  },[match,refresh])
 
   const latest=messages.at(-1)?.id
   useEffect(()=>{
     if (!latest) return
-    bottom.current?.scrollIntoView({block:'nearest'})
-    void api('read',{p_match:match,p_through:latest}).catch(()=>{})
-  },[latest,match])
+    const log=history.current
+    if (log) log.scrollTop=log.scrollHeight
+    void api('read',{p_match:match,p_through:latest}).catch(error=>{if (isUnavailable(error)) invalidate()})
+  },[latest,match,invalidate])
 
   function olderMessages() {
     const first=messages[0]
     if (!first) return
     void act(async()=>{
-      const previous=await api<Message[]>('messages',{p_match:match,p_before:first.id})
-      setMessages(list=>[...previous,...list])
-      setOlder(previous.length===40)
+      try {
+        const previous=await api<Message[]>('messages',{p_match:match,p_before:first.id})
+        merge(previous)
+        setOlder(previous.length===40)
+      } catch(error) {
+        if (isUnavailable(error)) invalidate()
+        else throw error
+      }
     })
   }
   function send(event:FormEvent<HTMLFormElement>) {
     event.preventDefault()
     void act(async()=>{
-      await api('send',{p_match:match,p_body:draft})
-      setDraft('')
-      await refresh()
+      try {
+        const body=draft.trim()
+        if (!pendingSend.current||pendingSend.current.body!==body) pendingSend.current={id:crypto.randomUUID(),body}
+        const sent=await api<Message>('send',{p_match:match,p_body:body,p_client_id:pendingSend.current.id})
+        pendingSend.current=undefined
+        merge([sent])
+        setDraft('')
+      } catch(error) {
+        if (isUnavailable(error)) invalidate()
+        else throw error
+      }
     })
   }
 
   return <section className="panel" aria-label={`Chat with ${name}`}><h2>Conversation with {name}</h2>
     {unavailable?<p>Conversation unavailable.</p>:<>
       {older&&messages.length>0&&<Button type="button" size="small" variant="ghost" disabled={busy} onClick={olderMessages}>Load older messages</Button>}
-      <div className="chat-scroll" role="log" aria-label="Message history" aria-busy={initial}>
-        {initial?<div className="skeleton"/>:messages.length===0?<p>Start with a message about something you have in common.</p>:messages.map(message=><div className={message.sender===me?'message mine':'message'} key={message.id}><p>{message.body}</p><small><time dateTime={message.created_at}>{new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata'}).format(new Date(message.created_at))}</time>{message.sender===other&&<button type="button" onClick={()=>setReported(message.id)}>Report message</button>}</small></div>)}
-        <div ref={bottom}/>
+      {refreshProblem&&<p role="status">Messages could not refresh. Retrying shortly.</p>}
+      <div ref={history} className="chat-scroll" role="log" aria-label="Message history" aria-busy={initial&&!refreshProblem}>
+        {initial?(refreshProblem?
+          <Button type="button" size="small" variant="outline" disabled={busy} onClick={()=>void act(refresh)}>Retry loading messages</Button>:
+          <div className="skeleton"/>):messages.length===0?<p>Start with a message about something you have in common.</p>:messages.map(message=><div className={message.sender===me?'message mine':'message'} key={message.id}><p>{message.body}</p><small><time dateTime={message.created_at}>{new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata'}).format(new Date(message.created_at))}</time>{message.sender===other&&<button type="button" onClick={()=>setReported(message.id)}>Report message</button>}</small></div>)}
       </div>
       {reported&&<div><SafetyActions key={reported} message={reported} target={other}/><Button size="small" type="button" variant="ghost" onClick={()=>setReported(undefined)}>Close message report</Button></div>}
-      <form className="form-stack" onSubmit={send}><label>Message<textarea value={draft} onChange={event=>setDraft(event.target.value)} maxLength={1500} required/></label><Button type="submit" disabled={busy||!draft.trim()}>Send message</Button></form>
+      <form className="form-stack" onSubmit={send}><label>Message<textarea disabled={busy} value={draft} onChange={event=>setDraft(event.target.value)} maxLength={1500} required/></label><Button type="submit" disabled={initial||busy||!draft.trim()}>Send message</Button></form>
     </>}
     <Feedback notice={notice}/>
   </section>
 }
 
 export function MessageList({connections,me,selected}:{connections:Connection[];me:string;selected?:string}) {
-  const chats=connections.filter(match=>match.chat&&!match.ended)
-  const active=chats.find(match=>match.id===selected) ?? chats[0]
+  const chats=connections.filter((match):match is Connection & {other_id:string}=>match.chat&&!match.ended&&match.other_id!==null)
+  const active=selected ? chats.find(match=>match.id===selected) : chats[0]
   const router=useRouter()
   const {act,notice}=useFeedback()
   function end(match:string) {
@@ -193,6 +268,6 @@ export function MessageList({connections,me,selected}:{connections:Connection[];
     {active?<><nav className="pills" aria-label="Conversations">{chats.map(match=><Button asChild size="small" key={match.id} variant={match.id===active.id?'primary':'outline'}><Link href={`/messages?match=${match.id}`} aria-current={match.id===active.id?'page':undefined}>{match.name}{match.unread>0?` · ${match.unread} unread`:''}</Link></Button>)}</nav>
     <div className="identity"><Avatar name={active.name}/><Link className="text-link" href={`/journey/${active.id}`}>View journey with {active.name}</Link></div>
     <Chat key={active.id} match={active.id} me={me} other={active.other_id} name={active.name}/><SafetyActions key={`safety-${active.id}`} target={active.other_id} onBlocked={()=>router.replace('/connections')} onEnd={()=>end(active.id)}/></>:
-    <Empty title="No open conversations" href="/connections" label="See your connections"/>}
+    <Empty title={selected?'This conversation is unavailable':'No open conversations'} href={selected?'/messages':'/connections'} label={selected?'See messages':'See your connections'}/>}
   </div>
 }

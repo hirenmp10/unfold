@@ -8,13 +8,15 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{target:s
   try {
     const {target}=await params
     const match=request.nextUrl.searchParams.get('match')
-    if (!z.uuid().safeParse(target).success || (match && !z.uuid().safeParse(match).success)) return missing()
+    const version=request.nextUrl.searchParams.get('version')
+    if (!z.uuid().safeParse(target).success || (match !== null && !z.uuid().safeParse(match).success) ||
+      (version !== null && !z.uuid().safeParse(version).success)) return missing()
     const db=await session()
     const {data:{user}}=await db.auth.getUser()
     if (!user) return missing()
     const args={p_target:target,p_match:match}
     const access=await db.rpc('u_photo_key',args)
-    if (access.error || !access.data) return missing()
+    if (access.error || !access.data || (version && !access.data.endsWith(`/${version}.webp`))) return missing()
     const photo=await storageService().storage.from(mediaBucket).download(access.data)
     if (photo.error || !photo.data) return missing()
     const current=await db.rpc('u_photo_key',args)

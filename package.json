@@ -12,7 +12,8 @@
     "test:db": "node --env-file-if-exists=.env.local scripts/test-db.mjs",
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run typecheck && npm test && npm run build",
-    "seed:demo": "tsx --env-file=.env.local scripts/seed-demo.ts"
+    "seed:demo": "tsx --env-file=.env.local scripts/seed-demo.ts",
+    "test:concurrency": "node --env-file-if-exists=.env.local tests/integration/concurrency.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.0",

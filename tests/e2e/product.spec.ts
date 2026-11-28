@@ -1,6 +1,7 @@
 import {expect,test,type Page} from '@playwright/test'
 import {createClient} from '@supabase/supabase-js'
 import {join} from 'node:path'
+import {randomUUID} from 'node:crypto'
 import {demoAccounts,demoPassword} from '../../src/lib/options'
 
 async function signIn(page:Page,name:'Aanya'|'Kabir'|'Meera') {
@@ -42,6 +43,13 @@ test('mobile landing, theme and protected navigation',async({page})=>{
   await expect(page).toHaveURL(/\/login$/)
   const cross=await page.request.post('/api/login',{headers:{Origin:'https://example.com'},data:{email:demoAccounts[0].email,password:demoPassword}})
   expect(cross.status()).toBe(403)
+  await page.setViewportSize({width:320,height:800})
+  await signIn(page,'Aanya')
+  const navigation=page.getByRole('navigation',{name:'Your account'})
+  for (const label of ['Discover','Connections','Messages','Settings','Plus']) {
+    await expect(navigation.getByRole('link',{name:label,exact:true})).toBeInViewport({ratio:1})
+  }
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
 })
 
 test('registers an adult, completes onboarding and deletes the account',async({page})=>{
@@ -55,6 +63,10 @@ test('registers an adult, completes onboarding and deletes the account',async({p
   await page.getByLabel('I agree').check()
   await page.getByRole('button',{name:'Create account',exact:true}).click()
   await expect(page).toHaveURL(/\/onboarding$/)
+  expect((await rpc(page,'reset',{password:'UnverifiedResetAttempt!'})).status()).toBe(403)
+  await page.goto('/reset-password')
+  await expect(page).toHaveURL(/\/forgot-password$/)
+  await page.goto('/onboarding')
   await page.getByLabel('Display name').fill('Test Member')
   await page.getByRole('combobox',{name:'Gender',exact:true}).selectOption('Woman')
   await page.getByRole('button',{name:'Continue',exact:true}).click()
@@ -69,6 +81,8 @@ test('registers an adult, completes onboarding and deletes the account',async({p
   await page.getByRole('button',{name:'Continue',exact:true}).click()
   await page.getByLabel('Your answer').fill('A quiet Sunday at the park with a book.')
   await page.getByRole('button',{name:'Continue',exact:true}).click()
+  await page.getByLabel('Private profile photo').setInputFiles('public/cafe.webp')
+  await expect(page.getByAltText('Your private profile photo')).toBeVisible()
   await page.getByRole('button',{name:'Continue',exact:true}).click()
   await page.getByRole('button',{name:'Finish setup'}).click()
   await expect(page.getByRole('heading',{name:'Hello, Test Member.'})).toBeVisible()
@@ -77,7 +91,10 @@ test('registers an adult, completes onboarding and deletes the account',async({p
   await page.goto('/settings')
   const exported=await rpc(page,'export')
   expect(exported.ok()).toBe(true)
-  expect((await exported.json()).email).toBe(payload.email)
+  const data=await exported.json()
+  expect(data.email).toBe(payload.email)
+  expect((await page.request.get(`/api/photo/${data.profile.id}`)).status()).toBe(200)
+  expect((await rpc(page,'delete',{confirm:'yes'})).status()).toBe(400)
   await page.getByLabel('Type DELETE to confirm').fill('DELETE')
   await page.getByRole('button',{name:'Permanently delete account'}).click()
   await expect(page).toHaveURL(/\/$/)
@@ -111,9 +128,9 @@ test('two sessions complete the guided journey and enforce private media and blo
     await a.evaluate(()=>document.fonts.ready)
     await a.screenshot({path:join(process.env.E2E_SCREENSHOT_DIR,'discover.png')})
   }
-  await a.goto('/connections')
-  const incoming=a.getByRole('article',{name:'Kabir'})
-  await incoming.getByRole('button',{name:'Interested'}).click()
+  const recommendation=a.getByRole('article',{name:'Kabir'})
+  await expect(recommendation).toBeVisible()
+  await recommendation.getByRole('button',{name:'Interested'}).click()
   await expect(a).toHaveURL(/\/journey\//)
   const journeyPath=new URL(a.url()).pathname
   const id=journeyPath.split('/').at(-1)
@@ -121,6 +138,7 @@ test('two sessions complete the guided journey and enforce private media and blo
 
   const bIdentity=await rpc(b,'me')
   const bId=(await bIdentity.json()).id
+  expect((await b.request.delete('/api/photo',{headers:{Origin:new URL(b.url()).origin}})).status()).toBe(403)
   expect((await a.request.get(`/api/photo/${bId}?match=${id}`)).status()).toBe(404)
   expect((await rpc(a,'progress',{p_match:id,p_step:'scenario',p_value:'Made-up answer'})).status()).toBe(400)
   expect((await rpc(a,'admin')).status()).toBe(403)
@@ -143,6 +161,7 @@ test('two sessions complete the guided journey and enforce private media and blo
   await expect(b.getByText(choice,{exact:true})).toBeVisible()
   await a.getByRole('button',{name:'Refresh journey'}).click()
 
+  expect((await rpc(a,'progress',{p_match:id,p_step:'photo',p_value:'yes',p_photo_version:randomUUID()})).status()).toBe(400)
   await a.getByRole('button',{name:'Agree to reveal'}).click()
   await expect(a.getByText('Your permission is saved.')).toBeVisible()
   expect((await a.request.get(`/api/photo/${bId}?match=${id}`)).status()).toBe(404)
@@ -157,6 +176,8 @@ test('two sessions complete the guided journey and enforce private media and blo
     const direct=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}})
     const auth=await direct.auth.signInWithPassword({email:demoAccounts[1].email,password:demoPassword})
     expect(auth.error).toBeNull()
+    expect((await direct.auth.updateUser({password:'FixtureChangesMustFail2026!'})).error).not.toBeNull()
+    expect((await direct.auth.signInWithPassword({email:demoAccounts[1].email,password:demoPassword})).error).toBeNull()
     const pointer=await direct.rpc('u_photo_key',{p_target:bId})
     expect(pointer.error).toBeNull()
     expect(typeof pointer.data).toBe('string')
@@ -166,14 +187,47 @@ test('two sessions complete the guided journey and enforce private media and blo
     await direct.auth.signOut({scope:'local'})
   }
 
+  // A response authorized before withdrawal must not redisplay a portrait
+  // if network scheduling delivers it after the privacy action.
+  const stale=Promise.withResolvers<boolean>()
+  const release=Promise.withResolvers<void>()
+  const delivered=Promise.withResolvers<void>()
+  await a.route('**/api/journey',async route=>{
+    const earlier=await route.fetch()
+    stale.resolve((await earlier.json()).photos)
+    await release.promise
+    await route.fulfill({response:earlier})
+    delivered.resolve()
+  },{times:1})
+  await a.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+  expect(await stale.promise).toBe(true)
+  try {
+    await a.getByRole('button',{name:'Withdraw photo permission'}).click()
+    await expect(a.getByText('Your photo will stay private.')).toBeVisible()
+  } finally {
+    release.resolve()
+  }
+  await delivered.promise
+  expect((await a.request.get(`/api/photo/${bId}?match=${id}`)).status()).toBe(404)
+  await expect(a.getByAltText('Kabir’s shared photo')).toHaveCount(0)
+
   const message='Shall we try the café near Cubbon Park?'
   if (process.env.E2E_ASSERT_REALTIME==='true') await expect.poll(()=>realtimeReady,{timeout:10_000}).toBe(true)
+  await a.route('**/api/send',async route=>{
+    expect((await route.fetch()).ok()).toBe(true)
+    await route.abort('failed')
+  },{times:1})
   await a.getByLabel('Message',{exact:true}).fill(message)
   await a.getByRole('button',{name:'Send message'}).click()
+  await expect(a.getByText('Could not reach UNFOLD. Try again.')).toBeVisible()
   await expect(b.getByRole('log').getByText(message)).toBeVisible({timeout:9_000})
   if (process.env.E2E_ASSERT_REALTIME==='true') {
     await expect.poll(()=>realtimeBodies.includes(message),{timeout:10_000}).toBe(true)
   }
+  await a.getByRole('button',{name:'Send message'}).click()
+  await expect(a.getByLabel('Message',{exact:true})).toHaveValue('')
+  const history=await (await rpc(b,'messages',{p_match:id})).json() as {body:string}[]
+  expect(history.filter(item=>item.body===message)).toHaveLength(1)
   await b.getByRole('button',{name:'Report message'}).click()
   await b.getByRole('combobox',{name:'Concern'}).selectOption('Other')
   await b.getByLabel('Details (optional)').fill('Browser verification of message reporting.')
@@ -185,8 +239,11 @@ test('two sessions complete the guided journey and enforce private media and blo
   await a.getByRole('button',{name:'Confirm block'}).click()
   await expect(a).toHaveURL(/\/connections$/)
   expect((await rpc(b,'send',{p_match:id,p_body:'Must fail'})).status()).toBe(403)
-  expect((await b.request.get(`/api/photo/${bId}?match=${id}`)).status()).toBe(200)
+  expect((await b.request.get(`/api/photo/${bId}?match=${id}`)).status()).toBe(404)
+  expect((await b.request.get(`/api/photo/${bId}`)).status()).toBe(200)
   expect((await a.request.get(`/api/photo/${bId}?match=${id}`)).status()).toBe(404)
+  await b.goto(`/messages?match=${id}`)
+  await expect(b.getByRole('heading',{name:'This conversation is unavailable'})).toBeVisible()
   await context.close()
 })
 
@@ -238,8 +295,9 @@ test('sends a recovery link and replaces a password through local email',async({
   await expect(page).toHaveURL(/\/reset-password$/)
   await page.getByLabel('Password',{exact:true}).fill(nextPassword)
   await page.getByRole('button',{name:'Save password'}).click()
-  await expect(page).toHaveURL(/\/onboarding$/)
-  await rpc(page,'logout')
+  await expect(page).toHaveURL(/\/login\?reset=success$/)
+  await expect(page.getByText('Password updated. Sign in with the new password.')).toBeVisible()
+  expect((await rpc(page,'reset',{password})).status()).toBe(403)
   expect((await rpc(page,'login',{email,password})).status()).toBe(401)
   expect((await rpc(page,'login',{email,password:nextPassword})).status()).toBe(200)
   expect((await rpc(page,'delete',{confirm:'DELETE'})).status()).toBe(200)
