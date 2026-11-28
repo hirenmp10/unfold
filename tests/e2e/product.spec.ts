@@ -1,0 +1,246 @@
+import {expect,test,type Page} from '@playwright/test'
+import {createClient} from '@supabase/supabase-js'
+import {join} from 'node:path'
+import {demoAccounts,demoPassword} from '../../src/lib/options'
+
+async function signIn(page:Page,name:'Aanya'|'Kabir'|'Meera') {
+  await page.goto('/demo')
+  await page.getByRole('button',{name:`Continue as ${name}`}).click()
+  await expect(page).toHaveURL(name==='Meera'?/\/admin$/:/\/home$/)
+}
+async function rpc(page:Page,operation:string,data:Record<string,unknown>={}) {
+  const origin=new URL(page.url()).origin
+  return page.request.post(`/api/${operation}`,{headers:{Origin:origin,'Content-Type':'application/json'},data})
+}
+async function chooseScenario(page:Page,index:number) {
+  await page.getByRole('radio').nth(index).check()
+  await page.getByRole('button',{name:'Submit scenario'}).click()
+  await expect(page.getByText('Scenario answer saved.')).toBeVisible()
+}
+
+test('mobile landing, theme and protected navigation',async({page})=>{
+  await page.setViewportSize({width:390,height:844})
+  await page.goto('/')
+  await expect(page.getByRole('heading',{name:'Dating with more depth.'})).toBeVisible()
+  const output=process.env.E2E_SCREENSHOT_DIR
+  if (output) {
+    await page.locator('.hero-image').evaluate(image=>(image as HTMLImageElement).decode())
+    await page.evaluate(()=>document.fonts.ready)
+    await page.screenshot({path:join(output,'mobile.png')})
+    await page.setViewportSize({width:1440,height:1000})
+    await page.screenshot({path:join(output,'landing.png')})
+    await page.setViewportSize({width:390,height:844})
+  }
+  const dimensions=await page.evaluate(()=>({viewport:innerWidth,page:document.documentElement.scrollWidth}))
+  expect(dimensions.page).toBeLessThanOrEqual(dimensions.viewport)
+  await page.getByRole('button',{name:'Use dark theme'}).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
+  await page.getByRole('button',{name:'Use light theme'}).click()
+  await page.getByRole('link',{name:'Try the demo'}).click()
+  await expect(page.getByRole('heading',{name:'Try UNFOLD together.'})).toBeVisible()
+  await page.goto('/discover')
+  await expect(page).toHaveURL(/\/login$/)
+  const cross=await page.request.post('/api/login',{headers:{Origin:'https://example.com'},data:{email:demoAccounts[0].email,password:demoPassword}})
+  expect(cross.status()).toBe(403)
+})
+
+test('registers an adult, completes onboarding and deletes the account',async({page})=>{
+  await page.goto('/register')
+  const payload={email:`unfold-test-${Date.now()}@example.com`,password:'LocalTestPassword24!',birth_date:'2020-01-01',adult:true,privacy:true}
+  expect((await rpc(page,'register',payload)).status()).toBe(400)
+  await page.getByLabel('Email address').fill(payload.email)
+  await page.getByLabel('Password',{exact:true}).fill(payload.password)
+  await page.getByLabel('Date of birth').fill('1997-02-01')
+  await page.getByLabel('I declare').check()
+  await page.getByLabel('I agree').check()
+  await page.getByRole('button',{name:'Create account',exact:true}).click()
+  await expect(page).toHaveURL(/\/onboarding$/)
+  await page.getByLabel('Display name').fill('Test Member')
+  await page.getByRole('combobox',{name:'Gender',exact:true}).selectOption('Woman')
+  await page.getByRole('button',{name:'Continue',exact:true}).click()
+  await page.getByRole('checkbox',{name:'Man',exact:true}).check()
+  await page.getByRole('button',{name:'Continue',exact:true}).click()
+  await page.getByRole('checkbox',{name:'Coffee walks'}).check()
+  await page.reload()
+  await expect(page.getByRole('checkbox',{name:'Coffee walks'})).toBeChecked()
+  await page.getByRole('checkbox',{name:'Kindness'}).check()
+  await page.getByRole('button',{name:'Continue',exact:true}).click()
+  await page.getByRole('checkbox',{name:'Sunday',exact:true}).check()
+  await page.getByRole('button',{name:'Continue',exact:true}).click()
+  await page.getByLabel('Your answer').fill('A quiet Sunday at the park with a book.')
+  await page.getByRole('button',{name:'Continue',exact:true}).click()
+  await page.getByRole('button',{name:'Continue',exact:true}).click()
+  await page.getByRole('button',{name:'Finish setup'}).click()
+  await expect(page.getByRole('heading',{name:'Hello, Test Member.'})).toBeVisible()
+  await page.getByRole('button',{name:'Pause discovery'}).click()
+  await expect(page.getByRole('heading',{name:'Discovery is paused',exact:true})).toHaveCount(2)
+  await page.goto('/settings')
+  const exported=await rpc(page,'export')
+  expect(exported.ok()).toBe(true)
+  expect((await exported.json()).email).toBe(payload.email)
+  await page.getByLabel('Type DELETE to confirm').fill('DELETE')
+  await page.getByRole('button',{name:'Permanently delete account'}).click()
+  await expect(page).toHaveURL(/\/$/)
+  const login=await rpc(page,'login',{email:payload.email,password:payload.password})
+  expect(login.status()).toBe(401)
+})
+
+test('two sessions complete the guided journey and enforce private media and blocking',async({page:a,browser,baseURL})=>{
+  const context=await browser.newContext({colorScheme:'light',baseURL})
+  const b=await context.newPage()
+  const realtimeBodies:string[]=[]
+  let realtimeReady=false
+  b.on('websocket',socket=>socket.on('framereceived',frame=>{
+    try {
+      const decoded=JSON.parse(frame.payload.toString())
+      const {event,payload}=Array.isArray(decoded)?{event:decoded[3],payload:decoded[4]}:decoded
+      if (event==='system'&&payload?.extension==='postgres_changes'&&payload.status==='ok') realtimeReady=true
+      if (event==='postgres_changes'&&typeof payload?.data?.record?.body==='string') realtimeBodies.push(payload.data.record.body)
+    } catch {}
+  }))
+  await signIn(a,'Aanya')
+  await signIn(b,'Kabir')
+  await a.goto('/discover')
+  await expect(a.getByRole('heading',{name:'A few people to meet.'})).toBeVisible()
+  const cards=a.locator('.profile-card')
+  expect(await cards.count()).toBeLessThanOrEqual(3)
+  expect(await cards.count()).toBeGreaterThan(0)
+  await cards.first().getByText('Why you might connect').click()
+  await expect(cards.first().getByText('This score describes shared preferences')).toBeVisible()
+  if (process.env.E2E_SCREENSHOT_DIR) {
+    await a.evaluate(()=>document.fonts.ready)
+    await a.screenshot({path:join(process.env.E2E_SCREENSHOT_DIR,'discover.png')})
+  }
+  await a.goto('/connections')
+  const incoming=a.getByRole('article',{name:'Kabir'})
+  await incoming.getByRole('button',{name:'Interested'}).click()
+  await expect(a).toHaveURL(/\/journey\//)
+  const journeyPath=new URL(a.url()).pathname
+  const id=journeyPath.split('/').at(-1)
+  await b.goto(journeyPath)
+
+  const bIdentity=await rpc(b,'me')
+  const bId=(await bIdentity.json()).id
+  expect((await a.request.get(`/api/photo/${bId}?match=${id}`)).status()).toBe(404)
+  expect((await rpc(a,'progress',{p_match:id,p_step:'scenario',p_value:'Made-up answer'})).status()).toBe(400)
+  expect((await rpc(a,'admin')).status()).toBe(403)
+
+  await b.getByLabel('Your icebreaker answer').fill('I found a great used book near work.')
+  await b.getByRole('button',{name:'Submit icebreaker'}).click()
+  await expect(b.getByText('Icebreaker answer saved.')).toBeVisible()
+  await a.getByRole('button',{name:'Refresh journey'}).click()
+  await expect(a.getByText('I found a great used book near work.')).toHaveCount(0)
+  await a.getByLabel('Your icebreaker answer').fill('I had a long lunch with a colleague.')
+  await a.getByRole('button',{name:'Submit icebreaker'}).click()
+  await expect(a.getByText('I found a great used book near work.')).toBeVisible()
+  await b.getByRole('button',{name:'Refresh journey'}).click()
+
+  const choice=(await a.getByRole('radio').nth(0).getAttribute('value'))!
+  await chooseScenario(a,0)
+  await b.getByRole('button',{name:'Refresh journey'}).click()
+  expect((await (await rpc(b,'journey',{p_match:id})).json()).their_answer).toBeNull()
+  await chooseScenario(b,1)
+  await expect(b.getByText(choice,{exact:true})).toBeVisible()
+  await a.getByRole('button',{name:'Refresh journey'}).click()
+
+  await a.getByRole('button',{name:'Agree to reveal'}).click()
+  await expect(a.getByText('Your permission is saved.')).toBeVisible()
+  expect((await a.request.get(`/api/photo/${bId}?match=${id}`)).status()).toBe(404)
+  await b.getByRole('button',{name:'Agree to reveal'}).click()
+  await expect(b.getByAltText('Aanya’s shared photo')).toBeVisible()
+  await a.getByRole('button',{name:'Refresh journey'}).click()
+  await expect(a.getByAltText('Kabir’s shared photo')).toBeVisible()
+  const revealed=await a.request.get(`/api/photo/${bId}?match=${id}`)
+  expect(revealed.status()).toBe(200)
+  expect(revealed.headers()['cache-control']).toContain('no-store')
+  if (process.env.NEXT_PUBLIC_SUPABASE_URL&&process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
+    const direct=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}})
+    const auth=await direct.auth.signInWithPassword({email:demoAccounts[1].email,password:demoPassword})
+    expect(auth.error).toBeNull()
+    const pointer=await direct.rpc('u_photo_key',{p_target:bId})
+    expect(pointer.error).toBeNull()
+    expect(typeof pointer.data).toBe('string')
+    expect((await direct.storage.from('private-profile-media').download(pointer.data)).error).not.toBeNull()
+    const publicUrl=direct.storage.from('private-profile-media').getPublicUrl(pointer.data).data.publicUrl
+    expect((await b.request.get(publicUrl)).ok()).toBe(false)
+    await direct.auth.signOut({scope:'local'})
+  }
+
+  const message='Shall we try the café near Cubbon Park?'
+  if (process.env.E2E_ASSERT_REALTIME==='true') await expect.poll(()=>realtimeReady,{timeout:10_000}).toBe(true)
+  await a.getByLabel('Message',{exact:true}).fill(message)
+  await a.getByRole('button',{name:'Send message'}).click()
+  await expect(b.getByRole('log').getByText(message)).toBeVisible({timeout:9_000})
+  if (process.env.E2E_ASSERT_REALTIME==='true') {
+    await expect.poll(()=>realtimeBodies.includes(message),{timeout:10_000}).toBe(true)
+  }
+  await b.getByRole('button',{name:'Report message'}).click()
+  await b.getByRole('combobox',{name:'Concern'}).selectOption('Other')
+  await b.getByLabel('Details (optional)').fill('Browser verification of message reporting.')
+  await b.getByRole('button',{name:'Send report'}).click()
+  await expect(b.getByText('Report sent to the moderation queue.')).toBeVisible()
+
+  await a.getByText('Safety options').click()
+  await a.getByRole('button',{name:'Block',exact:true}).click()
+  await a.getByRole('button',{name:'Confirm block'}).click()
+  await expect(a).toHaveURL(/\/connections$/)
+  expect((await rpc(b,'send',{p_match:id,p_body:'Must fail'})).status()).toBe(403)
+  expect((await b.request.get(`/api/photo/${bId}?match=${id}`)).status()).toBe(200)
+  expect((await a.request.get(`/api/photo/${bId}?match=${id}`)).status()).toBe(404)
+  await context.close()
+})
+
+test('simulated pricing persists and moderator access is scoped',async({page})=>{
+  await signIn(page,'Aanya')
+  await page.goto('/premium')
+  await page.getByRole('button',{name:'Simulate ₹199 monthly'}).click()
+  await expect(page.getByText('No payment was collected.',{exact:false})).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Current demo selection: monthly.')).toBeVisible()
+  await page.getByRole('button',{name:'Clear selection'}).click()
+  await page.getByRole('button',{name:'Log out'}).click()
+  await expect(page).toHaveURL(/\/login$/)
+  await signIn(page,'Meera')
+  await expect(page.getByRole('heading',{name:'Report queue'})).toBeVisible()
+  const ticket=page.getByRole('article').filter({hasText:'Spam · Nikhil'})
+  await expect(ticket).toBeVisible()
+  await ticket.getByRole('button',{name:'Resolve report'}).click()
+  await expect(ticket.getByText('resolved',{exact:true})).toBeVisible()
+  await ticket.getByText('Action history').click()
+  await expect(ticket.getByText('resolved ·',{exact:false})).toBeVisible()
+})
+
+test('sends a recovery link and replaces a password through local email',async({page})=>{
+  const mail=process.env.E2E_MAILPIT_URL
+  test.skip(!mail,'Set E2E_MAILPIT_URL for the test mail service.')
+  await page.goto('/register')
+  const email=`unfold-reset-${Date.now()}@example.com`
+  const password='OriginalLocalPassword24!'
+  const nextPassword='UpdatedLocalPassword25!'
+  const created=await rpc(page,'register',{email,password,birth_date:'1996-03-01',adult:true,privacy:true})
+  expect(created.status()).toBe(200)
+  await rpc(page,'logout')
+  await page.goto('/forgot-password')
+  await page.getByLabel('Email address').fill(email)
+  await page.getByRole('button',{name:'Send reset link'}).click()
+  await expect(page.getByText('a reset link is on its way',{exact:false})).toBeVisible()
+  let messageId:string|undefined
+  await expect.poll(async()=>{
+    const inbox=await (await page.request.get(`${mail}/api/v1/messages`)).json()
+    const messages=inbox.messages as {ID:string;To:{Address:string}[]}[]
+    messageId=messages.find(item=>item.To.some(recipient=>recipient.Address===email))?.ID
+    return Boolean(messageId)
+  },{timeout:12_000}).toBe(true)
+  const message=await (await page.request.get(`${mail}/api/v1/message/${messageId}`)).json()
+  const match=(message.HTML as string).match(/href="([^"]*\/auth\/v1\/verify[^"]+)"/)
+  expect(match).not.toBeNull()
+  await page.goto(match![1].replaceAll('&amp;','&'))
+  await expect(page).toHaveURL(/\/reset-password$/)
+  await page.getByLabel('Password',{exact:true}).fill(nextPassword)
+  await page.getByRole('button',{name:'Save password'}).click()
+  await expect(page).toHaveURL(/\/onboarding$/)
+  await rpc(page,'logout')
+  expect((await rpc(page,'login',{email,password})).status()).toBe(401)
+  expect((await rpc(page,'login',{email,password:nextPassword})).status()).toBe(200)
+  expect((await rpc(page,'delete',{confirm:'DELETE'})).status()).toBe(200)
+})

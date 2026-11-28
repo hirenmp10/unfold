@@ -1,0 +1,2 @@
+-- Seed is deliberately explicit. Run npm run seed:demo to create Supabase Auth
+-- identities, fictional profiles, private portraits and staged connections.

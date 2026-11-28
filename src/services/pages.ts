@@ -1,0 +1,28 @@
+import 'server-only'
+import { redirect } from 'next/navigation'
+import type { Member } from '@/lib/model'
+import { configured,session } from '@/lib/supabase-server'
+import { rpcError } from './http'
+
+export async function protectedPage(page:string) {
+  if (!configured()) redirect('/login')
+  const db=await session()
+  const user=await db.auth.getUser()
+  if (!user.data.user) redirect('/login')
+  const result=await db.rpc('u_me')
+  if (result.error?.code==='42501') return null
+  if (result.error) rpcError(result.error)
+  const member=result.data as Member
+  if (member.deleting && page!=='settings') redirect('/settings')
+  if (page==='admin'&&!member.moderator) redirect('/home')
+  if (member.moderator&&page!=='admin') redirect('/admin')
+  if (!member.completed&&!member.deleting&&!['onboarding','settings','admin'].includes(page)) redirect('/onboarding')
+  if (member.completed&&page==='onboarding') redirect('/profile')
+  return {db,member}
+}
+
+export async function query<T>(db:Awaited<ReturnType<typeof session>>,procedure:string,args:Record<string,unknown>={}) {
+  const result=await db.rpc(procedure,args)
+  if (result.error) rpcError(result.error)
+  return result.data as T
+}

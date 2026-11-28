@@ -1,0 +1,18 @@
+import Link from 'next/link'
+import { ThemeButton } from './theme'
+import { Button } from './ui/button'
+import { Brand } from './wordmark'
+
+export const demoEnabled=process.env.NEXT_PUBLIC_ENABLE_DEMO==='true'
+
+export function PublicHeader() {
+  return <header className="public-header"><div className="site-width header-row">
+    <Brand/>
+    <nav aria-label="Main navigation" className="public-nav"><Link href="/#how-it-works">How it works</Link><Link href="/#safety">Safety</Link><Link href="/#pricing">Pricing</Link></nav>
+    <div className="header-actions"><ThemeButton/><Link className="login-link" href="/login">Log in</Link><Button asChild size="small"><Link href="/register">Join UNFOLD</Link></Button></div>
+  </div></header>
+}
+
+export function PublicFooter() {
+  return <footer className="public-footer"><div className="site-width footer-row"><div><Brand/><p>Discover the person, not just the profile.</p></div><nav aria-label="Footer"><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><Link href="/support">Support</Link>{demoEnabled&&<Link href="/demo">Evaluator demo</Link>}</nav></div></footer>
+}

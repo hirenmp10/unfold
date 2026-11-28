@@ -1,0 +1,72 @@
+# UNFOLD
+
+**Discover the person, not just the profile.** UNFOLD is an adult-only dating web application for early-career professionals, starting in Bengaluru. It tests whether a few explained introductions and one shared conversation activity can make dating feel more intentional.
+
+Discovery offers up to three photo-private profiles per Bengaluru calendar day. Both people can answer an icebreaker and a scenario independently. Their answers appear after both respond. They can choose to open regular chat without sharing photos. Sharing requires separate, revocable permission from both people.
+
+## Screenshots
+
+Captured from the local application with fictional evaluator data.
+
+![UNFOLD desktop landing](docs/screenshots/landing.webp)
+
+[Mobile landing](docs/screenshots/mobile.webp) · [Discovery and score explanation](docs/screenshots/discover.webp)
+
+## Run locally
+
+Use Node.js 24, npm, Docker and the PostgreSQL client for SQL tests.
+
+```sh
+npm ci
+npx supabase start
+cp .env.example .env.local
+npx supabase status
+```
+
+Copy the local API URL, publishable or legacy anon key, and service-role or API secret key from Supabase status into `.env.local`. Use the local Postgres connection string in `SUPABASE_DB_URL` and keep `APP_ORIGIN=http://localhost:3000`. Supabase applies the migrations on first start. Run `npx supabase migration up` for unapplied migrations in an existing local stack.
+
+```sh
+npm run seed:demo
+npm run dev
+```
+
+Open http://localhost:3000/demo and use two separate browser sessions. The fictional demo roster starts with 22 dating profiles and a restricted moderator.
+
+| Role | Email | Demo password |
+| --- | --- | --- |
+| Member A | `aanya.unfold@example.com` | `UnfoldDemo2026!` |
+| Member B | `kabir.unfold@example.com` | `UnfoldDemo2026!` |
+| Moderator | `moderator.unfold@example.com` | `UnfoldDemo2026!` |
+
+Reset only the versioned fictional fixtures with `npm run seed:demo -- --reset`. Use an isolated Supabase project for evaluation. See [Demo guide](docs/DEMO_GUIDE.md).
+
+## Stack and structure
+
+Next.js App Router and React use strict TypeScript, Tailwind CSS, a shadcn-style Radix Button, Lucide icons and Motion. Zod validates Next.js route payloads. Supabase supplies PostgreSQL, Auth, private Storage and Realtime. SQL stores the recommendation set, filters, state transitions and authorization.
+
+```text
+src/app/           Next.js pages, API and auth callback
+src/components/    Product views and accessible UI controls
+src/lib/           Session clients, validators and shared types
+src/services/      Server-side HTTP and application operations
+supabase/          Supabase CLI configuration and SQL migrations
+scripts/           Fictional seeding and SQL verification
+tests/             Vitest, PostgreSQL and Playwright suites
+docs/              Product, engineering, deployment and interview material
+.github/workflows/ Continuous integration
+```
+
+## Checks and deployment
+
+```sh
+npm run check
+npm run test:db
+npx playwright install chromium
+npm run test:e2e
+```
+
+`npm run check` runs lint, TypeScript, Vitest and a production build. SQL assertions require a clean, seeded or empty local database and run in a rolled-back transaction. Playwright expects freshly seeded demo accounts and local email confirmation disabled. Reseed after a journey test before running it again.
+
+[Deployment](docs/DEPLOYMENT.md) covers setting up Supabase, GitHub and Vercel. [Completion report](docs/COMPLETION_REPORT.md) records actual checks and pending external setup. [Known limitations](docs/KNOWN_LIMITATIONS.md) lists operating constraints and launch gaps. [Submission answers](docs/SUBMISSION_ANSWERS.md) follows the actual eLitmus form prompts.
+
+This repository was AI-assisted. Candidate review of product choices is pending. See [Third-party disclosures](docs/THIRD_PARTY_DISCLOSURES.md) and [Decision log](docs/DECISION_LOG.md).
