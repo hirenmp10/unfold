@@ -5,6 +5,7 @@ import { KeyRound, Leaf } from 'lucide-react'
 import { api } from '@/lib/browser'
 import { demoAccounts,demoPassword } from '@/lib/options'
 import { registration } from '@/lib/schema'
+import { evaluatorOnly } from '@/lib/evaluator'
 import { Button } from './ui/button'
 import { Feedback,useFeedback } from './feedback'
 
@@ -59,10 +60,10 @@ export function AuthForm({mode,demo,ready,expired,resetDone}:{mode:AuthMode;demo
         <label className="check-label"><input name="adult" type="checkbox" required/>I declare that I am at least 18 years old.</label>
         <label className="check-label"><input name="privacy" type="checkbox" required/><span>I agree to the <Link href="/terms">Terms</Link> and have read the <Link href="/privacy">Privacy Notice</Link>.</span></label>
       </>}
-      {mode==='login'&&<Link className="text-link" href="/forgot-password">Forgot password?</Link>}
+      {mode==='login'&&!evaluatorOnly&&<Link className="text-link" href="/forgot-password">Forgot password?</Link>}
       <Feedback notice={notice}/><Button type="submit" disabled={busy||!ready}>{busy?'Please wait…':action}</Button>
     </form>}
-    <div className="auth-links">{mode==='login'?<span>New to UNFOLD? <Link href="/register">Create an account</Link></span>:<Link href="/login">Back to log in</Link>}{demo&&<Link href="/demo">Evaluator demo</Link>}</div>
+    <div className="auth-links">{mode==='login'?!evaluatorOnly&&<span>New to UNFOLD? <Link href="/register">Create an account</Link></span>:<Link href="/login">Back to log in</Link>}{demo&&<Link href="/demo">Evaluator demo</Link>}</div>
   </section>
 }
 
@@ -78,10 +79,10 @@ export function DemoAccess({ready}:{ready:boolean}) {
     <div className="demo-grid">{demoAccounts.map(account=><article className="panel" key={account.email}><span className="eyebrow">{account.role}</span><h2>{account.label}</h2><p className="account-email">{account.email}</p><Button variant="outline" disabled={busy||!ready} onClick={()=>signIn(account.email)}>Continue as {account.label}</Button></article>)}</div>
     <p>Shared demo password <code>{demoPassword}</code></p><Feedback notice={notice}/>
     <section className="panel demo-instructions"><h2>Suggested walkthrough</h2><ol>
-      <li>As Aanya, open Discover and inspect a recommendation. Kabir has already sent interest, so you can also reciprocate from Connections.</li>
-      <li>Sign in as Kabir in the other window. Answer the icebreaker and the shared scenario in both sessions.</li>
-      <li>Choose whether to reveal photos separately. Try one yes first, then both. Chat is available whether you share photos or keep them private.</li>
+      <li>Sign in as Aanya. Open Discover, expand Kabir’s compatibility explanation, and select <strong>Interested</strong>. Kabir has already sent interest. You can also find him under Incoming interest in Connections.</li>
+      <li>Sign in as Kabir in a private window. Open Aanya’s journey from Connections. In both sessions, answer the icebreaker and then the scenario.</li>
+      <li>Preview your own portrait in both sessions. Agree in one session first and check that your partner’s portrait stays hidden. Agree in the second session to reveal both. You can withdraw permission and continue chatting.</li>
       <li>Send a message, try the simulated Plus plan, or use Meera’s account to review the seeded moderation queue.</li>
-    </ol></section>
+    </ol><p className="mt-3">If a previous evaluator has used this journey, ask the candidate to restore it before starting again.</p></section>
   </div>
 }

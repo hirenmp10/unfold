@@ -29,6 +29,7 @@ export function JourneyView({initial}:{initial:Journey}) {
   const [refreshFailed,setRefreshFailed]=useState(false)
   const mutation=useRef(false)
   const requestId=useRef(0)
+  const invalidateRefresh=useCallback(()=>{requestId.current++},[])
   const {busy,notice,act}=useFeedback()
   const refresh=useCallback(async()=>{
     if (mutation.current) return
@@ -52,14 +53,14 @@ export function JourneyView({initial}:{initial:Journey}) {
     return ()=>{
       window.clearInterval(interval)
       document.removeEventListener('visibilitychange',update)
-      requestId.current++
+      invalidateRefresh()
     }
-  },[refresh])
+  },[refresh,invalidateRefresh])
 
   function progress(step:'icebreaker'|'scenario'|'skip'|'photo'|'end',value='',success?:string) {
     void act(async()=>{
       mutation.current=true
-      requestId.current++
+      invalidateRefresh()
       if (step==='photo'&&value==='no') setJourney(previous=>({...previous,photos:false}))
       try {
         const data=await api<Journey>('progress',{

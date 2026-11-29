@@ -36,3 +36,14 @@ jobs:
         env:
           E2E_PRODUCTION: "true"
           E2E_ASSERT_REALTIME: "true"
+      - run: npm run seed:demo -- --reset-journey
+      - run: npm run verify:evaluator
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_EVALUATOR_ONLY: "true"
+      - run: npm run test:e2e -- --grep @evaluator
+        env:
+          NEXT_PUBLIC_EVALUATOR_ONLY: "true"
+          E2E_PRODUCTION: "true"
+          E2E_ASSERT_REALTIME: "true"
+          E2E_EVALUATOR_ONLY: "true"

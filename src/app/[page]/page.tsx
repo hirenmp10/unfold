@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound,redirect } from 'next/navigation'
 import { AuthForm,DemoAccess,type AuthMode } from '@/components/auth'
-import { PublicFooter,PublicHeader,demoEnabled } from '@/components/brand'
+import { PublicFooter,PublicHeader } from '@/components/brand'
 import { ConnectionsView,Dashboard,Discovery,Empty } from '@/components/connections'
 import { MessageList } from '@/components/journey'
 import { Legal } from '@/components/legal'
@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import type { AdminData,Connections,Person,Recommendation } from '@/lib/model'
 import { configured,session } from '@/lib/supabase-server'
 import { hasRecentRecovery } from '@/lib/recovery'
+import { demoEnabled,evaluatorOnly } from '@/lib/evaluator'
 import { protectedPage,query } from '@/services/pages'
 
 const authPages=['login','register','forgot-password','reset-password']
@@ -28,6 +29,7 @@ export async function generateMetadata({params}:Props):Promise<Metadata> {
 export default async function Page({params,searchParams}:Props) {
   const {page}=await params
   const search=await searchParams
+  if (page==='register'&&evaluatorOnly) redirect('/demo')
   if (authPages.includes(page)) {
     const ready=configured()
     if (page==='reset-password'&&ready) {

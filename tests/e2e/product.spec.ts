@@ -19,10 +19,15 @@ async function chooseScenario(page:Page,index:number) {
   await expect(page.getByText('Scenario answer saved.')).toBeVisible()
 }
 
-test('mobile landing, theme and protected navigation',async({page})=>{
+test('mobile landing, theme and protected navigation',{tag:'@evaluator'},async({page})=>{
   await page.setViewportSize({width:390,height:844})
   await page.goto('/')
   await expect(page.getByRole('heading',{name:'Dating with more depth.'})).toBeVisible()
+  const response=await page.request.get('/')
+  const headers=response.headers()
+  expect(headers['x-content-type-options']).toBe('nosniff')
+  expect(headers['content-security-policy']).toContain("frame-ancestors 'none'")
+  expect(headers['content-security-policy']).toContain("connect-src")
   const output=process.env.E2E_SCREENSHOT_DIR
   if (output) {
     await page.locator('.hero-image').evaluate(image=>(image as HTMLImageElement).decode())
@@ -102,7 +107,7 @@ test('registers an adult, completes onboarding and deletes the account',async({p
   expect(login.status()).toBe(401)
 })
 
-test('two sessions complete the guided journey and enforce private media and blocking',async({page:a,browser,baseURL})=>{
+test('two sessions complete the guided journey and enforce private media and blocking',{tag:'@evaluator'},async({page:a,browser,baseURL})=>{
   const context=await browser.newContext({colorScheme:'light',baseURL})
   const b=await context.newPage()
   const realtimeBodies:string[]=[]
@@ -172,12 +177,19 @@ test('two sessions complete the guided journey and enforce private media and blo
   const revealed=await a.request.get(`/api/photo/${bId}?match=${id}`)
   expect(revealed.status()).toBe(200)
   expect(revealed.headers()['cache-control']).toContain('no-store')
+  expect(await revealed.body()).toEqual(await (await b.request.get(`/api/photo/${bId}`)).body())
+  const guest=await browser.newContext({baseURL})
+  try {
+    expect((await guest.request.get(`/api/photo/${bId}?match=${id}`)).status()).toBe(404)
+  } finally { await guest.close() }
   if (process.env.NEXT_PUBLIC_SUPABASE_URL&&process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
     const direct=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}})
     const auth=await direct.auth.signInWithPassword({email:demoAccounts[1].email,password:demoPassword})
     expect(auth.error).toBeNull()
-    expect((await direct.auth.updateUser({password:'FixtureChangesMustFail2026!'})).error).not.toBeNull()
-    expect((await direct.auth.signInWithPassword({email:demoAccounts[1].email,password:demoPassword})).error).toBeNull()
+    if (process.env.E2E_EVALUATOR_ONLY!=='true') {
+      expect((await direct.auth.updateUser({password:'FixtureChangesMustFail2026!'})).error).not.toBeNull()
+      expect((await direct.auth.signInWithPassword({email:demoAccounts[1].email,password:demoPassword})).error).toBeNull()
+    }
     const pointer=await direct.rpc('u_photo_key',{p_target:bId})
     expect(pointer.error).toBeNull()
     expect(typeof pointer.data).toBe('string')
@@ -247,7 +259,7 @@ test('two sessions complete the guided journey and enforce private media and blo
   await context.close()
 })
 
-test('simulated pricing persists and moderator access is scoped',async({page})=>{
+test('simulated pricing persists and moderator access is scoped',{tag:'@evaluator'},async({page})=>{
   await signIn(page,'Aanya')
   await page.goto('/premium')
   await page.getByRole('button',{name:'Simulate ₹199 monthly'}).click()
@@ -261,10 +273,18 @@ test('simulated pricing persists and moderator access is scoped',async({page})=>
   await expect(page.getByRole('heading',{name:'Report queue'})).toBeVisible()
   const ticket=page.getByRole('article').filter({hasText:'Spam · Nikhil'})
   await expect(ticket).toBeVisible()
+  if (process.env.E2E_EVALUATOR_ONLY==='true') {
+    await expect(page.getByText('Browser verification of message reporting.').first()).toBeVisible()
+    return
+  }
+  if (await ticket.getByText('resolved',{exact:true}).isVisible()) {
+    await ticket.getByRole('button',{name:'Reopen'}).click()
+    await expect(ticket.getByText('open',{exact:true})).toBeVisible()
+  }
   await ticket.getByRole('button',{name:'Resolve report'}).click()
   await expect(ticket.getByText('resolved',{exact:true})).toBeVisible()
   await ticket.getByText('Action history').click()
-  await expect(ticket.getByText('resolved ·',{exact:false})).toBeVisible()
+  await expect(ticket.getByRole('listitem').first()).toContainText('resolved ·')
 })
 
 test('sends a recovery link and replaces a password through local email',async({page})=>{
@@ -301,4 +321,20 @@ test('sends a recovery link and replaces a password through local email',async({
   expect((await rpc(page,'login',{email,password})).status()).toBe(401)
   expect((await rpc(page,'login',{email,password:nextPassword})).status()).toBe(200)
   expect((await rpc(page,'delete',{confirm:'DELETE'})).status()).toBe(200)
+})
+
+
+test('evaluator-only landing and registration boundary',{tag:'@evaluator'},async({page})=>{
+  test.skip(process.env.E2E_EVALUATOR_ONLY!=='true','Build with NEXT_PUBLIC_EVALUATOR_ONLY=true for this test.')
+  await page.goto('/')
+  await expect(page.locator('.hero').getByRole('link',{name:'Try the demo'})).toHaveAttribute('href','/demo')
+  const origin=new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).origin
+  const security=(await page.request.get('/')).headers()['content-security-policy']
+  expect(security).toContain(origin)
+  expect(security).toContain(origin.replace(/^http/,'ws'))
+  await expect(page.locator('a[href="/register"]')).toHaveCount(0)
+  await page.goto('/register')
+  await expect(page).toHaveURL(/\/demo$/)
+  const result=await rpc(page,'register',{email:'disabled-registration@example.com',password:'DemoTestOnly15!',birth_date:'1997-02-01',adult:true,privacy:true})
+  expect(result.status()).toBe(403)
 })

@@ -38,7 +38,7 @@ Open http://localhost:3000/demo and use two separate browser sessions. The ficti
 | Member B | `kabir.unfold@example.com` | `UnfoldDemo2026!` |
 | Moderator | `moderator.unfold@example.com` | `UnfoldDemo2026!` |
 
-Reset only the versioned fictional fixtures with `npm run seed:demo -- --reset`. Use an isolated Supabase project for evaluation. See [Demo guide](docs/DEMO_GUIDE.md).
+Use `npm run seed:demo -- --reset-journey` to restore the Aanya–Kabir walkthrough while keeping the sign-ins, portraits, unrelated conversations and reports. Use `npm run seed:demo -- --reset` for a full restore of tagged fictional fixtures. Use a dedicated Supabase project for hosted evaluation. See [Demo guide](docs/DEMO_GUIDE.md).
 
 ## Stack and structure
 
@@ -60,14 +60,16 @@ docs/              Product, engineering, deployment and interview material
 
 ```sh
 npm run check
+npm run check:deploy
+npm run verify:evaluator
 npm run test:db
 npm run test:concurrency
 npx playwright install chromium
 npm run test:e2e
 ```
 
-`npm run check` runs lint, TypeScript, Vitest and a production build. SQL assertions use an isolated database and run in a rolled-back transaction. The concurrency suite creates and removes two fictional identities in the same test project. Playwright expects freshly seeded demo accounts and local email confirmation disabled. Reseed after a journey test before running it again.
+`npm run check` runs lint, TypeScript, Vitest and a production build. SQL assertions use an isolated database and run in a rolled-back transaction. The concurrency suite creates and removes two fictional identities in the same test project. Playwright expects freshly seeded demo accounts and local email confirmation disabled. Restore the pair before rerunning the journey. The optional evaluator-only build keeps the public demo entry and closes the web signup route. Hosted tests use a separate ignored `.env.evaluator.local` file.
 
-[Deployment](docs/DEPLOYMENT.md) covers setting up Supabase, GitHub and Vercel. [Audit report](docs/AUDIT_REPORT.md) lists findings, fixes and verification. [Completion report](docs/COMPLETION_REPORT.md) records setup and pending external work. [Known limitations](docs/KNOWN_LIMITATIONS.md) lists operating constraints and launch gaps. [Submission answers](docs/SUBMISSION_ANSWERS.md) follows the actual eLitmus form prompts.
+[Submission record](docs/SUBMISSION_READY.md) summarizes the project and its verification status. [Deployment](docs/DEPLOYMENT.md) covers setting up Supabase, GitHub and Vercel. [Audit report](docs/AUDIT_REPORT.md) lists findings, fixes and verification. [Completion report](docs/COMPLETION_REPORT.md) records setup and pending external work. [Known limitations](docs/KNOWN_LIMITATIONS.md) lists operating constraints and launch gaps. [Submission answers](docs/SUBMISSION_ANSWERS.md) follows the actual eLitmus form prompts.
 
 This repository was AI-assisted. Candidate review of product choices is pending. See [Third-party disclosures](docs/THIRD_PARTY_DISCLOSURES.md) and [Decision log](docs/DECISION_LOG.md).

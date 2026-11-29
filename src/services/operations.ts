@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server'
 import { operations, type Operation } from '@/lib/schema'
 import { hasRecentRecovery } from '@/lib/recovery'
 import { demoAccounts } from '@/lib/options'
+import { evaluatorOnly } from '@/lib/evaluator'
 import { mediaBucket, session, storageService } from '@/lib/supabase-server'
 import { RequestError, rpcError } from './http'
 
@@ -16,6 +17,7 @@ export async function runOperation(name:Operation, input:unknown, request:NextRe
     return {signedIn:true}
   }
   if (name==='register') {
+    if (evaluatorOnly) throw new RequestError(403,'This evaluation uses the fictional demo accounts.')
     const {email,password,birth_date,adult,privacy}=operations.register.parse(input)
     const result=await db.auth.signUp({email,password,options:{data:{birth_date,adult,privacy},emailRedirectTo:callback.href}})
     if (result.error?.status===429) throw new RequestError(429,'Too many sign-up attempts. Try again later.')

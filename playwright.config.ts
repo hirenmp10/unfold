@@ -2,7 +2,7 @@ import {defineConfig,devices} from '@playwright/test'
 import {existsSync} from 'node:fs'
 import {loadEnvFile} from 'node:process'
 
-if (existsSync('.env.local')) loadEnvFile('.env.local')
+if (!process.env.E2E_BASE_URL && existsSync('.env.local')) loadEnvFile('.env.local')
 
 const external=process.env.E2E_BASE_URL
 export default defineConfig({

@@ -2,7 +2,8 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { Client } from 'pg'
 import sharp from 'sharp'
-import { demoAccounts,demoPassword,interests,values,communications,availability } from '../src/lib/options'
+import { demoAccounts,demoPassword,genders,interests,values,communications,availability } from '../src/lib/options'
+import { verifyEvaluatorTarget } from './evaluator-target'
 
 const fiction=[
   ['Aanya','Woman',27,'A slow coffee and a walk through Cubbon Park are my favourite kind of reset.'],
@@ -52,19 +53,86 @@ function portrait(index:number) {
   </svg>`)).webp({quality:82}).toBuffer()
 }
 
+async function restorePreferences(database:Client, user:string, index:number) {
+  const offset=index<=1?0:index%interests.length
+  await database.query(`insert into preferences
+    (user_id,looking_for,min_age,max_age,intention,strict_intention,interests,personal_values,lifestyle,communication,availability)
+    values($1,$2,22,39,$3,false,$4,$5,$6,$7,$8)
+    on conflict(user_id) do update set looking_for=excluded.looking_for,min_age=excluded.min_age,max_age=excluded.max_age,
+      intention=excluded.intention,strict_intention=excluded.strict_intention,interests=excluded.interests,
+      personal_values=excluded.personal_values,lifestyle=excluded.lifestyle,
+      communication=excluded.communication,availability=excluded.availability`,
+    [user,genders,index<2||index%4===0?'Long-term relationship':index%4===1?'Casual dating':'Open to exploring',
+      cycle(interests,offset,3),cycle(values,index<=1?0:index%values.length,3),index<=1?2:1+index%5,
+      communications[index<=1?1:index%3],cycle(availability,index<=1?1:index%3,2)])
+}
+
+async function resetJourney(database:Client) {
+  const emails=demoAccounts.slice(0,2).map(account=>account.email)
+
+  await database.query('begin')
+  try {
+    const result=await database.query<{id:string;email:string}>(`select u.id,u.email from auth.users u
+      join public.profiles p on p.id=u.id join public.profile_media image on image.user_id=p.id
+      where u.email=any($1::text[]) and u.raw_app_meta_data->>'unfold_seed'='v1'
+        and u.raw_app_meta_data->>'unfold_demo'='true' and u.raw_app_meta_data->>'unfold_public_login'='true'
+        and p.is_demo and p.completed and not p.moderator and not p.suspended and not p.deleting`,[emails])
+    const pair=emails.map(email=>result.rows.find(user=>user.email===email)?.id)
+    const [aanya,kabir]=pair
+    if (!aanya||!kabir||aanya===kabir) throw new Error('Seed both active, tagged evaluator members and portraits before resetting their journey.')
+
+    // Use the same advisory lock as live pair mutations. Take exclusive profile
+    // locks in canonical order before any changes to the two personas.
+    await database.query("select pg_advisory_xact_lock(hashtextextended(least($1::uuid,$2::uuid)::text || greatest($1::uuid,$2::uuid)::text,0))",pair)
+    const locked=await database.query(`select id from public.profiles
+      where id=any($1::uuid[]) and is_demo and completed and not moderator and not suspended and not deleting
+      order by id for update`,[pair])
+    if (locked.rowCount!==2) throw new Error('Evaluator profiles changed while acquiring the reset lock. Retry.')
+
+    await database.query('delete from public.matches where (low_id,high_id)=(least($1::uuid,$2::uuid),greatest($1::uuid,$2::uuid))',pair)
+    await database.query('delete from public.blocked_users where (blocker,blocked) in (($1,$2),($2,$1))',pair)
+    await database.query('delete from public.recommendation_actions where (viewer,candidate) in (($1,$2),($2,$1))',pair)
+    await database.query("insert into public.recommendation_actions(viewer,candidate,decision) values($2,$1,'interest')",pair)
+
+    for (const [index,user] of [aanya,kabir].entries()) {
+      const [name,gender,,prompt]=fiction[index]
+      await database.query(`update public.profiles set name=$2,gender=$3,city='Bengaluru',
+        prompt=$4,prompt_kind='A little thing I love',pronouns='',discovery=true,photo_enabled=true,updated_at=now()
+        where id=$1`,[user,name,gender,prompt])
+      await restorePreferences(database,user,index)
+    }
+    await database.query(`delete from public.daily_sets
+      where viewer=any($1::uuid[]) and day=(now() at time zone 'Asia/Kolkata')::date`,[pair])
+    await database.query('commit')
+    console.log('Aanya and Kabir are ready to start their journey again. Their sign-ins and portraits are unchanged.')
+  } catch (error) {
+    await database.query('rollback')
+    throw error
+  }
+}
+
 async function main() {
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL
   const key=process.env.SUPABASE_SERVICE_ROLE_KEY
   const dbUrl=process.env.SUPABASE_DB_URL
-  if (!url||!key||!dbUrl) throw new Error('Set the Supabase API URL, service role key and SUPABASE_DB_URL in .env.local.')
-  const remote=!['localhost','127.0.0.1'].includes(new URL(url).hostname)
-  if (remote&&process.env.ALLOW_DEMO_SEED!=='true') throw new Error('Set ALLOW_DEMO_SEED=true for a dedicated remote evaluation project.')
+  const args=process.argv.slice(2)
+  const resetPair=args[0]==='--reset-journey'
+  if (args.length>1 || (args.length===1 && !['--reset','--reset-journey'].includes(args[0]))) {
+    throw new Error('Use no arguments, --reset, or --reset-journey.')
+  }
+  if (!url||!dbUrl||(!resetPair&&!key)) throw new Error('Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_DB_URL. Full seeding also needs SUPABASE_SERVICE_ROLE_KEY.')
+  verifyEvaluatorTarget(url,dbUrl)
 
-  const service=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}})
   const database=new Client({connectionString:dbUrl})
   await database.connect()
-  const bucket=service.storage.from('private-profile-media')
   try {
+    if (resetPair) {
+      await resetJourney(database)
+      return
+    }
+
+    const service=createClient(url,key!,{auth:{persistSession:false,autoRefreshToken:false}})
+    const bucket=service.storage.from('private-profile-media')
     const existing=await database.query<{id:string}>("select id from auth.users where raw_app_meta_data->>'unfold_seed'='v1' order by id")
     if (existing.rows.length&&!process.argv.includes('--reset')) throw new Error('Seed fixtures exist. Use --reset to replace only versioned fictional fixtures.')
     for (const identity of existing.rows) {
@@ -96,11 +164,7 @@ async function main() {
       ) update product_events set is_demo=true where actor in (select id from member)`,[who,name,gender,prompt,index!==2])
       if (index===2) continue
 
-      const offset=index<=1?0:index%interests.length
-      await database.query(`insert into preferences (user_id,looking_for,min_age,max_age,intention,strict_intention,interests,personal_values,lifestyle,communication,availability)
-        values($1,$2,22,39,$3,false,$4,$5,$6,$7,$8)`,[who,['Woman','Man','Nonbinary','Self-described'],
-        index<2||index%4===0?'Long-term relationship':index%4===1?'Casual dating':'Open to exploring',
-        cycle(interests,offset,3),cycle(values,index<=1?0:index%values.length,3),index<=1?2:1+index%5,communications[index<=1?1:index%3],cycle(availability,index<=1?1:index%3,2)])
+      await restorePreferences(database,who,index)
       const version=randomUUID()
       const uploaded=await bucket.upload(`${who}/${version}.webp`,await portrait(index),{contentType:'image/webp',cacheControl:'0'})
       if (uploaded.error) throw new Error(`Unable to store the fictional portrait for ${name}: ${uploaded.error.message}`)

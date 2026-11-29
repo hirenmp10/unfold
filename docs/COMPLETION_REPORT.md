@@ -55,6 +55,8 @@ Security checks exercised credential protection through direct Supabase Auth, st
 
 ## Deployment and candidate decisions
 
+The 29 November handoff added the evaluator-only configuration, the operator rewind and preflight commands. This report retains the audit baseline evidence. [Latest submission evidence](SUBMISSION_READY.md) · [Hosted acceptance checklist](HOSTED_CHECKLIST.md)
+
 The workspace contains the local source. Vercel deployment and GitHub publication require authorized projects and destination access. The actual assignment form fields were checked and the written answers are in [Submission answers](SUBMISSION_ANSWERS.md). The form remains unsubmitted. Exact remote setup is in [Deployment](DEPLOYMENT.md).
 
 Review the Asia/Kolkata daily cadence, weighting, persistence of passes, both-person skip rule, photo consent versions and pricing experiments. These proposed decisions are recorded in the [Decision log](DECISION_LOG.md). Review local limitations and production launch requirements in [Known limitations](KNOWN_LIMITATIONS.md) and [Privacy and legal](PRIVACY_AND_LEGAL.md).

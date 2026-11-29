@@ -3,13 +3,13 @@ import { ThemeButton } from './theme'
 import { Button } from './ui/button'
 import { Brand } from './wordmark'
 
-export const demoEnabled=process.env.NEXT_PUBLIC_ENABLE_DEMO==='true'
+import { demoEnabled,evaluatorOnly } from '@/lib/evaluator'
 
 export function PublicHeader() {
   return <header className="public-header"><div className="site-width header-row">
     <Brand/>
     <nav aria-label="Main navigation" className="public-nav"><Link href="/#how-it-works">How it works</Link><Link href="/#safety">Safety</Link><Link href="/#pricing">Pricing</Link></nav>
-    <div className="header-actions"><ThemeButton/><Link className="login-link" href="/login">Log in</Link><Button asChild size="small"><Link href="/register">Join UNFOLD</Link></Button></div>
+    <div className="header-actions"><ThemeButton/><Link className="login-link" href="/login">Log in</Link><Button asChild size="small"><Link href={evaluatorOnly?"/demo":"/register"}>{evaluatorOnly?"Evaluator demo":"Join UNFOLD"}</Link></Button></div>
   </div></header>
 }
 

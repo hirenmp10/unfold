@@ -4,7 +4,7 @@
   "description": "Compatibility-first dating MVP",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/check-deploy-env.mjs --vercel-build && next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
@@ -12,8 +12,11 @@
     "test:db": "node --env-file-if-exists=.env.local scripts/test-db.mjs",
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run typecheck && npm test && npm run build",
-    "seed:demo": "tsx --env-file=.env.local scripts/seed-demo.ts",
-    "test:concurrency": "node --env-file-if-exists=.env.local tests/integration/concurrency.mjs"
+    "seed:demo": "node --env-file-if-exists=.env.local --import tsx scripts/seed-demo.ts",
+    "test:concurrency": "node --env-file-if-exists=.env.local tests/integration/concurrency.mjs",
+    "check:deploy": "node --env-file-if-exists=.env.local scripts/check-deploy-env.mjs",
+    "test:hosted": "node --env-file-if-exists=.env.evaluator.local scripts/run-hosted-smoke.mjs",
+    "verify:evaluator": "node --env-file-if-exists=.env.local --import tsx scripts/verify-evaluator.ts"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.0",
@@ -54,6 +57,6 @@
   },
   "private": true,
   "engines": {
-    "node": ">=22.12.0"
+    "node": "^22.12.0 || 24.x"
   }
 }

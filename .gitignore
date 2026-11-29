@@ -8,3 +8,17 @@ coverage/
 supabase/.temp/
 supabase/.branches/
 *.tsbuildinfo
+.vercel/
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.db-wal
+*.db-shm
+*.dump
+*.pgdump
+*.pem
+*.key
