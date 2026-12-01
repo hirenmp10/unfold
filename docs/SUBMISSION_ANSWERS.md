@@ -1,6 +1,6 @@
 # eLitmus submission answers
 
-The public form fields were verified on 28 November 2026. Fill in your own seven-digit candidate ID, registered email, full name, and the full verified hosting and GitHub URLs. The written brief gives 7 December 2026 as the submission deadline. The form has not been submitted. [Official assignment form](https://docs.google.com/forms/d/e/1FAIpQLSffyFkIs6dI2WhXGbV3MVjc77iPckL4KctcBwU6hKdPJuysXQ/viewform?usp=publish-editor)
+The public form fields were verified on 28 November 2026. Fill in your own seven-digit candidate ID, registered email, full name, and the full verified hosting URL. The source repository is published. [UNFOLD on GitHub](https://github.com/hirenmp10/unfold) The written brief gives 7 December 2026 as the submission deadline. The form has not been submitted. [Official assignment form](https://docs.google.com/forms/d/e/1FAIpQLSffyFkIs6dI2WhXGbV3MVjc77iPckL4KctcBwU6hKdPJuysXQ/viewform?usp=publish-editor)
 
 ## What is your go to market & scaling strategy
 
@@ -19,7 +19,7 @@ Early-career professionals who find large swipe feeds tiring may prefer up to th
 - Framed the product around Bengaluru density, explainable recommendations and mutual privacy. Reviewed published competitor mechanics and scoped the legal work.
 - Created the Next.js application, account journey and PostgreSQL schema. Implemented deterministic discovery, transactional reciprocal interest, and independently answered activities.
 - Added private photo storage and mutual consent, chat, reporting, blocking, moderation, a simulated subscription, and fictional evaluator fixtures.
-- Ran the local source, database and browser checks recorded in the completion report. Documented deployment, remaining launch work and interview trade-offs. The hosted project and GitHub publication are pending external setup.
+- Ran the local source, database and browser checks recorded in the completion report. Documented deployment, remaining launch work and interview trade-offs. Published the complete source and Git history to GitHub. Hosted deployment and smoke tests are pending account setup.
 - Development used AI assistance. Edit this timeline to reflect your actual hands-on review and any deployment you complete.
 
 Demo details for evaluators are on `/demo`. If a note can be included when sharing the hosted URL, direct evaluators there.
