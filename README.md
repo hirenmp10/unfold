@@ -58,6 +58,8 @@ docs/              Product, engineering, deployment and interview material
 
 ## Checks and deployment
 
+[Production evaluator entry](https://unfold-azure-one.vercel.app/demo) is publicly reachable. Evaluator accounts and the hosted walkthrough are pending cloud fixture setup.
+
 ```sh
 npm run check
 npm run check:deploy
