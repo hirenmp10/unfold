@@ -42,9 +42,13 @@ jobs:
           echo "E2E_BETA_ADMIN_CODE_FILE=$RUNNER_TEMP/unfold-beta-first-code" >> "$GITHUB_ENV"
           node --env-file=.env.local --import tsx scripts/bootstrap-beta.ts beta-admin@example.com "$RUNNER_TEMP/unfold-beta-first-code"
       - name: Verify beta data and authorization boundaries
+        id: beta_boundaries
         run: |
           export DATABASE_URL="$(node --env-file=.env.local -p 'process.env.SUPABASE_DB_URL')"
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f tests/integration/beta-boundaries.sql -f tests/integration/beta-features.sql
+      - name: Inspect disposable Postgres errors
+        if: failure() && steps.beta_boundaries.conclusion == 'failure'
+        run: docker logs --tail 80 supabase_db_unfold
       - run: npm run build
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run test:e2e -- beta.spec.ts

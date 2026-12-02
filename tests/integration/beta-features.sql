@@ -55,8 +55,10 @@ begin
   exception when insufficient_privilege then null; end;
   begin perform u_beta_waitlist_add('synthetic@example.com'); raise exception 'Member wrote directly to the waitlist';
   exception when insufficient_privilege then null; end;
+  raise notice 'member access and feedback';
   perform u_beta_feedback('Journey',4,'Synthetic voluntary feedback.');
   perform u_beta_discovery();
+  raise notice 'matched activity privacy';
   perform u_decide(b,'interest');
   perform set_config('request.jwt.claim.sub',b::text,true);
   match:=(u_decide(a,'interest')->>'match_id')::uuid;
@@ -75,6 +77,7 @@ begin
   exception when insufficient_privilege then null; end;
 
   perform set_config('request.jwt.claim.sub',a::text,true);
+  raise notice 'moderation report and staff access';
   perform u_report(b,'Harassment','Synthetic report',null);
   perform set_config('request.jwt.claim.sub',staff::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',staff,'aal','aal1')::text,true);
@@ -83,6 +86,7 @@ begin
   perform set_config('request.jwt.claims',jsonb_build_object('sub',staff,'aal','aal2')::text,true);
   review:=(u_beta_trust_queue()->'reports'->0->>'id')::bigint;
   if review is null or (u_beta_trust_queue()->'reports'->0) ? 'reporter' then raise exception 'Broken report scope'; end if;
+  raise notice 'moderation action and audit';
   perform u_beta_trust_act(review,'assign','Assign a synthetic report');
   perform u_beta_trust_act(review,'classify','Classify synthetic report','high');
   perform u_beta_trust_act(review,'restrict','Synthetic report discovery action');
@@ -93,9 +97,11 @@ begin
   perform set_config('request.jwt.claims',jsonb_build_object('sub',b,'aal','aal1')::text,true);
   decision:=(u_beta_my_safety()->0->>'id')::bigint;
   if decision is null or u_beta_my_safety()->0->>'action'<>'restrict' then raise exception 'Missing member decision'; end if;
+  raise notice 'member appeal and staff review';
   perform u_beta_appeal(decision,'Consider this synthetic appeal.');
   perform set_config('request.jwt.claim.sub',staff::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',staff,'aal','aal2')::text,true);
+  raise notice 'staff appeal verdict';
   appeal:=(u_beta_trust_queue()->'appeals'->0->>'id')::bigint;
   perform u_beta_review_appeal(appeal,true,'Synthetic approval after review');
   perform set_config('request.jwt.claim.sub',b::text,true);
