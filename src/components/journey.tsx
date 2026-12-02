@@ -5,6 +5,7 @@ import { useCallback,useEffect,useRef,useState,type FormEvent } from 'react'
 import { Check, Heart, LockKeyhole, MessageCircle, RefreshCw, Sparkles } from 'lucide-react'
 import { motion,useReducedMotion } from 'motion/react'
 import type { RealtimeChannel } from '@supabase/supabase-js'
+import {BetaActivities} from './beta-activities'
 import { betaEnabled } from '@/lib/beta'
 import { api,ApiError,authenticateRealtime,realtimeClient } from '@/lib/browser'
 import type { Connection,Connections,Journey,Message } from '@/lib/model'
@@ -24,7 +25,7 @@ function AnswerPair({mine,theirs,name}:{mine:string;theirs:string;name:string}) 
   return <motion.div className="journey-answers" initial={reduced?false:{opacity:0}} animate={{opacity:1}} transition={{duration:.22}}><div><strong>You</strong><p>{mine}</p></div><div><strong>{name}</strong><p>{theirs}</p></div></motion.div>
 }
 
-export function JourneyView({initial}:{initial:Journey}) {
+export function JourneyView({initial,shared=[],providerReady=false}:{initial:Journey;shared?:string[];providerReady?:boolean}) {
   const router=useRouter()
   const [journey,setJourney]=useState(initial)
   const [closed,setClosed]=useState(false)
@@ -113,6 +114,7 @@ export function JourneyView({initial}:{initial:Journey}) {
           <Button type="submit" disabled={busy}>Submit scenario</Button>
         </form>}</>}
     </section>
+    {betaEnabled&&<BetaActivities match={journey.id} shared={shared} providerReady={providerReady}/>}
     <section className="panel photo-sharing">
       <div className="photo-heading">
         <span className="photo-lock" aria-hidden="true"><Bloom/><LockKeyhole size={21}/></span>
@@ -315,6 +317,9 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
       </div>
       {betaEnabled&&otherTyping&&<p className="inline-status" role="status">{name} is typing…</p>}
       {reported&&<div><SafetyActions key={reported} message={reported} target={other}/><Button size="small" type="button" variant="ghost" onClick={()=>setReported(undefined)}>Close message report</Button></div>}
+      {betaEnabled&&<details className="chat-starter"><summary className="text-link">Conversation starters</summary>
+        <div className="row-actions">{['What was a small highlight of your week?','What is a favourite way to spend a free hour?','What is something you want to try this year?'].map(prompt=>
+          <Button key={prompt} type="button" size="small" variant="outline" disabled={busy||Boolean(draft.trim())} onClick={()=>setDraft(prompt)}>{prompt}</Button>)}</div></details>}
       <form className="form-stack chat-composer" onSubmit={send}><label>Message<textarea disabled={busy} value={draft} onChange={event=>changeDraft(event.target.value)} maxLength={1500} required/></label><Button type="submit" disabled={initial||busy||!draft.trim()}>Send message</Button></form>
     </>}
     <Feedback notice={notice}/>

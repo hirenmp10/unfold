@@ -55,6 +55,6 @@ export default function Landing() {
       <article className="panel"><h3>Free</h3><p>Daily recommendations, journeys, messaging, and every privacy and safety control.</p><Button asChild><Link href={evaluatorOnly?"/demo":"/register"}>{evaluatorOnly?"Explore evaluator access":betaEnabled?"Join the private beta":"Join for free"}</Link></Button></article>
       <article className="panel"><h3>UNFOLD Plus</h3><p>{betaEnabled?'Complimentary during the private beta. Eligible members can use optional Gemini writing assistance.':'Proposed pricing of ₹199 monthly or ₹499 quarterly for advanced insights and preferences. The evaluator flow is a simulation.'}</p>{demoEnabled&&<Button asChild variant="outline"><Link href="/demo">Explore the demo</Link></Button>}</article>
     </div></section>
-    <section className="site-width faq-section scene"><div className="section-heading"><h2>Frequently asked questions</h2></div><div className="faqs">{faqs.map(([q,a])=><details key={q}><summary>{q}<ChevronDown size={19}/></summary><p>{a}</p></details>)}</div></section>
+    <section className="site-width faq-section scene"><div className="section-heading"><h2>Frequently asked questions</h2></div><div className="faqs">{faqs.filter(([question])=>!betaEnabled||!question.includes('eLitmus')).map(([q,a])=><details key={q}><summary>{q}<ChevronDown size={19}/></summary><p>{a}</p></details>)}</div></section>
   </main><PublicFooter/></>
 }

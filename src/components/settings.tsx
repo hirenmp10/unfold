@@ -2,6 +2,9 @@
 import Link from 'next/link'
 import { useState,type FormEvent } from 'react'
 import { Download, ShieldCheck, Sparkles } from 'lucide-react'
+import {BetaFeedbackForm} from './beta-feedback'
+import {MemberSafety,type SafetyAction} from './trust-centre'
+import {betaEnabled} from '@/lib/beta'
 import { api } from '@/lib/browser'
 import type { AdminData,Member,Person } from '@/lib/model'
 import { Empty } from './connections'
@@ -9,7 +12,7 @@ import { Feedback,useFeedback } from './feedback'
 import { PageHeading } from './shell'
 import { Button } from './ui/button'
 
-export function Settings({initial,initialBlocks}:{initial:Member;initialBlocks:Person[]}) {
+export function Settings({initial,initialBlocks,safety=[]}:{initial:Member;initialBlocks:Person[];safety?:SafetyAction[]}) {
   const [member,setMember]=useState(initial)
   const [blocked,setBlocked]=useState(initialBlocks)
   const [confirmation,setConfirmation]=useState('')
@@ -36,6 +39,11 @@ export function Settings({initial,initialBlocks}:{initial:Member;initialBlocks:P
     <PageHeading title="Settings and safety.">Manage what you share, who can reach you, and what happens to your data.</PageHeading><Feedback notice={notice}/>
     {member.suspended&&<p role="status">This account is suspended. You can delete your account or contact <Link className="text-link" href="/support">Support</Link>.</p>}
     {!member.deleting&&!member.suspended&&<>
+      {betaEnabled&&<div className="settings-shortcuts row-actions">
+        <Button asChild size="small" variant="outline"><Link href="/notifications">Notification preferences</Link></Button>
+        <Button asChild size="small" variant="outline"><Link href="/install">Installation help</Link></Button>
+        <Button asChild size="small" variant="outline"><Link href="/premium">UNFOLD Plus</Link></Button>
+      </div>}
       <section className="panel"><h2>Discovery and privacy</h2>
         <div className="form-stack">
           <label className="check-label"><input type="checkbox" checked={member.discovery} disabled={busy} onChange={event=>update('p_discovery',event.target.checked)}/><span>Show my profile in recommendations<small className="block">Turn this off to pause new introductions. Existing connections continue.</small></span></label>
@@ -53,6 +61,8 @@ export function Settings({initial,initialBlocks}:{initial:Member;initialBlocks:P
         <Button className="mt-3" type="button" variant="outline" onClick={exportData} disabled={busy}><Download size={17}/> Download personal data</Button>
       </section>
     </>}
+    {betaEnabled&&<MemberSafety initial={safety}/>}
+    {betaEnabled&&!member.suspended&&!member.deleting&&<BetaFeedbackForm/>}
     <section className="panel"><h2>Delete account</h2>
       {member.is_demo?<p>Shared evaluator accounts are reset by the demo maintainer.</p>:<><p>{member.deleting?'Your account is closed. Confirm again to finish removing stored data.':'Deletion removes your profile, photos, connections and conversations. A reduced safety record may remain for accountability.'}</p>
         <form className="form-stack" onSubmit={remove}><label>Type DELETE to confirm<input value={confirmation} onChange={event=>setConfirmation(event.target.value)} autoComplete="off"/></label>

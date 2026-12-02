@@ -6,7 +6,7 @@ import { useAccountRefresh } from './account-refresh'
 import { ChevronDown, Compass, Heart, HeartHandshake, LockKeyhole, ShieldCheck } from 'lucide-react'
 import { api } from '@/lib/browser'
 import { factorOrder,reasons } from '@/lib/options'
-import type { Card,Connections,Member,Recommendation } from '@/lib/model'
+import type { BetaDiscovery,Card,Connections,Member,Recommendation } from '@/lib/model'
 import { Button } from './ui/button'
 import { Feedback,useFeedback } from './feedback'
 import { PageHeading } from './shell'
@@ -50,10 +50,10 @@ export function SafetyActions({target,message,onBlocked,onEnd}:{target:string;me
   </details>
 }
 
-function ProfileCard({card,onDecision,onBlocked,busy=false}:{card:Card|Recommendation;onDecision:(id:string,decision:'interest'|'pass')=>void;onBlocked:()=>void;busy?:boolean}) {
+export function ProfileCard({card,onDecision,onBlocked,onRestore,busy=false}:{card:Card|Recommendation;onDecision:(id:string,decision:'interest'|'pass')=>void;onBlocked:()=>void;onRestore?:()=>void;busy?:boolean}) {
   const quality='compatibility' in card ? card.compatibility : null
   const shared=quality?.shared_values ?? []
-  const why=[shared.length?`You both value ${shared.join(', ')}.`:null,quality?.shared_intention?`You share the same relationship intention.`:null,quality?.shared_interests.length?`You share ${quality.shared_interests.join(', ')}.`:null,quality?.shared_availability.length?`You both tend to be free ${quality.shared_availability.join(', ')}.`:null].filter(Boolean)
+  const why=['related_interests' in card&&card.related_interests?'Your interests share themes, even where the activities differ.':null,shared.length?`You both value ${shared.join(', ')}.`:null,quality?.shared_intention?`You share the same relationship intention.`:null,quality?.shared_interests.length?`You share ${quality.shared_interests.join(', ')}.`:null,quality?.shared_availability.length?`You both tend to be free ${quality.shared_availability.join(', ')}.`:null].filter(Boolean)
   return <article className="panel profile-card" aria-label={card.name}>
     <div className="card-top"><Avatar name={card.name} slot={'slot' in card?card.slot:undefined}/><div><h2>{card.name}, {card.age}</h2><small>{card.city}{card.pronouns&&` · ${card.pronouns}`}</small></div>{quality&&<span className="score" title="Recommendation score" style={{'--score':`${quality.score}%`} as CSSProperties}><span>{quality.score}%</span></span>}</div>
     <p className="inline-status"><Heart size={14}/>{card.intention}</p>
@@ -66,12 +66,14 @@ function ProfileCard({card,onDecision,onBlocked,busy=false}:{card:Card|Recommend
       <small>This score describes shared preferences and can’t predict romantic success.</small>
     </details>}
     <p className="inline-status"><LockKeyhole size={14}/> Photo private</p>
-    <div className="row-actions"><Button variant="outline" size="small" disabled={busy} onClick={()=>onDecision(card.id,'pass')}>Pass</Button><Button size="small" disabled={busy} onClick={()=>onDecision(card.id,'interest')}><Heart size={15}/> Interested</Button></div>
+    <div className="row-actions">{onRestore?<Button variant="outline" size="small" disabled={busy} onClick={onRestore}>Reconsider profile</Button>:<>
+      <Button variant="outline" size="small" disabled={busy} onClick={()=>onDecision(card.id,'pass')}>Pass</Button>
+      <Button size="small" disabled={busy} onClick={()=>onDecision(card.id,'interest')}><Heart size={15}/> Interested</Button></>}</div>
     <SafetyActions target={card.id} onBlocked={onBlocked}/>
   </article>
 }
 
-export function Discovery({initial,member,compact=false}:{initial:Recommendation[];member:Member;compact?:boolean}) {
+export function Discovery({initial,member,compact=false,hybrid=false}:{initial:Recommendation[];member:Member;compact?:boolean;hybrid?:boolean}) {
   const router=useRouter()
   const [cards,setCards]=useState(initial)
   const {busy,notice,act}=useFeedback()
@@ -79,10 +81,10 @@ export function Discovery({initial,member,compact=false}:{initial:Recommendation
   const refresh=useCallback(async()=>{
     if(!member.discovery) return
     const started=revision.current
-    const latest=await api<Recommendation[]>('discover')
+    const latest=hybrid?(await api<BetaDiscovery>('beta-discovery')).cards:await api<Recommendation[]>('discover')
     if (started===revision.current) setCards(latest)
-  },[member.discovery])
-  useAccountRefresh(refresh,22000)
+  },[member.discovery,hybrid])
+  useAccountRefresh(refresh,hybrid?15000:22000,member.discovery,hybrid?member.city:undefined)
   function hide(id:string) {
     revision.current++
     setCards(old=>old.filter(card=>card.id!==id))
@@ -127,7 +129,7 @@ export function ConnectionsView({initial}:{initial:Connections}) {
   </div>
 }
 
-export function Dashboard({member,recommendations,connections}:{member:Member;recommendations:Recommendation[];connections:Connections}) {
+export function Dashboard({member,recommendations,connections,hybrid=false}:{member:Member;recommendations:Recommendation[];connections:Connections;hybrid?:boolean}) {
   const [current,setCurrent]=useState(member)
   const [batch,setBatch]=useState(recommendations)
   const [batchRevision,reviseBatch]=useState(0)
@@ -142,14 +144,14 @@ export function Dashboard({member,recommendations,connections}:{member:Member;re
       const changed=await api<Member>('settings',{p_discovery:!current.discovery})
       setCurrent(changed)
       if (changed.discovery) {
-        setBatch(await api<Recommendation[]>('discover'))
+        setBatch(hybrid?(await api<BetaDiscovery>('beta-discovery')).cards:await api<Recommendation[]>('discover'))
         reviseBatch(previous=>previous+1)
       }
     },'Discovery preference saved.')
   }
   return <div className="section-stack">
     <PageHeading title={`Hello, ${member.name}.`}>Take a look at today’s introductions or continue a conversation you’ve already started.</PageHeading>
-    <Discovery key={batchRevision} initial={batch} member={current} compact/>
+    <Discovery key={batchRevision} initial={batch} member={current} compact hybrid={hybrid}/>
     <section className="panel"><div className="section-title"><h2>Active connections</h2><Link href="/connections" className="text-link">View all</Link></div>
       {engaged.length?engaged.slice(0,4).map(match=><div key={match.id} className="list-row"><div className="identity"><Avatar name={match.name}/><div><strong>{match.name}</strong><p>{match.stage}</p></div></div><Button variant="outline" size="small" asChild><Link href={`/journey/${match.id}`}>Continue</Link></Button></div>):<p><HeartHandshake className="inline" size={17}/> A connection begins when you both express interest.</p>}
       <div className="pills">{liveConnections.incoming.length>0&&<Link className="pill" href="/connections">{liveConnections.incoming.length} incoming</Link>}{unread>0&&<Link className="pill" href="/messages">{unread} unread</Link>}</div>

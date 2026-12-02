@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { useState,type FormEvent } from 'react'
+import { useEffect,useState,type FormEvent } from 'react'
 import { ArrowRight, Heart, HeartHandshake, KeyRound, Leaf, LoaderCircle, ShieldCheck } from 'lucide-react'
 import { api } from '@/lib/browser'
 import { demoAccounts,demoPassword } from '@/lib/options'
@@ -10,6 +10,7 @@ import { evaluatorOnly } from '@/lib/evaluator'
 import { Button } from './ui/button'
 import { Feedback,useFeedback } from './feedback'
 import { Bloom } from './bloom'
+import {Turnstile} from './turnstile'
 
 export type AuthMode='login'|'register'|'forgot-password'|'reset-password'
 const accountIcons=[Heart,HeartHandshake,ShieldCheck] as const
@@ -20,8 +21,25 @@ const copies={
   'reset-password':['Choose a new password.','Use at least 10 characters.','Save password'],
 } as const
 
-export function AuthForm({mode,demo,ready,expired,resetDone,recovery=true}:{mode:AuthMode;demo:boolean;ready:boolean;expired:boolean;resetDone:boolean;recovery?:boolean}) {
+type Access={mode:'invite_only'|'waitlist'|'public';siteKey:string|null;google:boolean}
+const closed:Access={mode:'invite_only',siteKey:null,google:false}
+
+export function AuthForm({mode,demo,ready,expired,resetDone,recovery=true,access=closed}:{mode:AuthMode;demo:boolean;ready:boolean;expired:boolean;resetDone:boolean;recovery?:boolean;access?:Access}) {
   const [done,setDone]=useState('')
+  const [invitation,setInvitation]=useState('')
+  const [captcha,setCaptcha]=useState('')
+  const [challenge,setChallenge]=useState(0)
+  const [waiting,setWaiting]=useState(false)
+  const [remember,setRemember]=useState(true)
+  const livePublic=betaEnabled&&access.mode==='public'
+  useEffect(()=>{
+    if(!betaEnabled||mode!=='register')return
+    const code=new URLSearchParams(window.location.hash.slice(1)).get('invite')
+    if(code?.match(/^[A-Za-z0-9_-]{43}$/)){
+      void Promise.resolve().then(()=>setInvitation(code))
+      window.history.replaceState(window.history.state,'',window.location.pathname+window.location.search)
+    }
+  },[mode])
   const {busy,notice,act}=useFeedback()
   const [title,body,action]=copies[mode]
   async function submit(event:FormEvent<HTMLFormElement>) {
@@ -30,12 +48,18 @@ export function AuthForm({mode,demo,ready,expired,resetDone,recovery=true}:{mode
     const email=String(input.get('email')??'').trim()
     const password=String(input.get('password')??'')
     await act(async()=>{
-      if (mode==='register') {
+      if (mode==='register'&&waiting) {
+        try {
+          await api('beta-waitlist',{email,captcha})
+          setDone('Thank you. Your email is on the private waitlist.')
+        } finally {setCaptcha('');setChallenge(value=>value+1)}
+      } else if (mode==='register') {
         const model=registration.safeParse({email,password,birth_date:input.get('birth_date'),adult:input.has('adult'),privacy:input.has('privacy')})
         if (!model.success) throw new Error(model.error.issues[0]?.message)
-        const response=await api<{signedIn:boolean}>('register',betaEnabled?{...model.data,invitation:input.get('invitation')}:model.data)
+        const response=await api<{signedIn:boolean;verificationRequired?:boolean}>('register',betaEnabled?{...model.data,invitation,captcha:captcha||undefined,community:input.has('community')}:model.data)
+          .finally(()=>{if(livePublic&&!invitation){setCaptcha('');setChallenge(value=>value+1)}})
         if (response.signedIn) window.location.replace('/onboarding')
-        else if (betaEnabled) window.location.replace('/login')
+        else if (betaEnabled&&!response.verificationRequired) window.location.replace('/login')
         else setDone('Check your email for the confirmation link. Open it in this browser to finish creating your account.')
       } else if (mode==='forgot-password') {
         await api('forgot',{email})
@@ -44,7 +68,7 @@ export function AuthForm({mode,demo,ready,expired,resetDone,recovery=true}:{mode
         await api('reset',{password})
         window.location.replace('/login?reset=success')
       } else {
-        await api('login',{email,password,remember:!betaEnabled||input.has('remember')})
+        await api('login',{email,password,remember})
         window.location.replace('/home')
       }
     })
@@ -53,23 +77,30 @@ export function AuthForm({mode,demo,ready,expired,resetDone,recovery=true}:{mode
   return <section className="auth-card panel">
     <Bloom className="auth-bloom"/>
     <span className="feature-icon">{mode.includes('password')?<KeyRound size={22}/>:<Leaf size={22}/>}</span>
-    <h1>{betaEnabled&&mode==='register'?'Join the private beta.':title}</h1><p>{betaEnabled&&mode==='register'?'Use the private invitation sent to your email address.':body}</p>
+    <h1>{betaEnabled&&mode==='register'&&!livePublic?waiting?'Join the waitlist.':'Join the private beta.':title}</h1><p>{betaEnabled&&mode==='register'&&!livePublic?waiting?'Leave your email to hear when places open.':'Use the private invitation sent to your email address.':body}</p>
     {!ready&&<Feedback notice={{text:'Account access will be available once Supabase is configured.',error:true}}/>}
     {resetDone&&<Feedback notice={{text:'Password updated. Sign in with the new password.',error:false}}/>}
     {expired&&<Feedback notice={{text:'This sign-in or reset link has expired. Request a new link.',error:true}}/>}
+    {betaEnabled&&mode==='register'&&access.mode==='waitlist'&&!done&&<Button className="mt-2" type="button" size="small" variant="outline" disabled={busy} onClick={()=>{setWaiting(value=>!value);setCaptcha('')}}>{waiting?'Use an invitation':'Join the waitlist'}</Button>}
     {mode==='forgot-password'&&!recovery?<p className="mt-3">Email recovery is unavailable. Contact the beta organizer for account support.</p>:done?<Feedback notice={{text:done,error:false}}/>:<form className="form-stack" onSubmit={submit}>
       {mode!=='reset-password'&&<label>Email address<input name="email" type="email" autoComplete="email" maxLength={254} required/></label>}
-      {mode!=='forgot-password'&&<label>Password<input name="password" type="password" autoComplete={mode==='login'?'current-password':'new-password'} minLength={mode==='login'?undefined:10} maxLength={72} required/></label>}
-      {mode==='register'&&<>
-        {betaEnabled&&<label>Invitation code<input name="invitation" type="text" autoComplete="off" spellCheck={false} required maxLength={43}/></label>}
+      {mode!=='forgot-password'&&!waiting&&<label>Password<input name="password" type="password" autoComplete={mode==='login'?'current-password':'new-password'} minLength={mode==='login'?undefined:10} maxLength={72} required/></label>}
+      {mode==='register'&&!waiting&&<>
+        {betaEnabled&&<label>Invitation code<input name="invitation" type="text" autoComplete="off" spellCheck={false} required={!livePublic} value={invitation} onChange={event=>setInvitation(event.target.value.trim())} maxLength={43}/></label>}
         <label>Date of birth<input name="birth_date" type="date" min="1900-01-01" autoComplete="bday" required/><small>Your date of birth stays private. We display your age.</small></label>
         <label className="check-label"><input name="adult" type="checkbox" required/>I declare that I am at least 18 years old.</label>
         <label className="check-label"><input name="privacy" type="checkbox" required/><span>I agree to the <Link href="/terms">Terms</Link> and have read the <Link href="/privacy">Privacy Notice</Link>.</span></label>
       </>}
-      {mode==='login'&&betaEnabled&&<label className="check-label"><input name="remember" type="checkbox" defaultChecked/>Remember me on this device</label>}
+      {livePublic&&mode==='register'&&!invitation&&<label className="check-label"><input name="community" type="checkbox" required/><span>I agree to the <Link href="/community">Community Guidelines</Link>.</span></label>}
+    {access.siteKey&&(waiting||(livePublic&&mode==='register'&&!invitation))&&<Turnstile key={challenge} sitekey={access.siteKey} action={waiting?'waitlist':'signup'} onToken={setCaptcha}/>}
+      {mode==='login'&&betaEnabled&&<label className="check-label"><input name="remember" type="checkbox" checked={remember} onChange={event=>setRemember(event.target.checked)}/>Remember me on this device</label>}
       {mode==='login'&&!evaluatorOnly&&recovery&&<Link className="text-link" href="/forgot-password">Forgot password?</Link>}
-      <Feedback notice={notice}/><Button type="submit" disabled={busy||!ready}>{busy&&<LoaderCircle className="loading-icon" size={16} aria-hidden="true"/>}{busy?'Please wait…':action}</Button>
+      <Feedback notice={notice}/><Button type="submit" disabled={busy||!ready||Boolean((waiting||(livePublic&&mode==='register'&&!invitation))&&!captcha)}>{busy&&<LoaderCircle className="loading-icon" size={16} aria-hidden="true"/>}{busy?'Please wait…':waiting?'Join waitlist':action}</Button>
     </form>}
+    {betaEnabled&&mode==='login'&&access.google&&<Button type="button" className="mt-3" variant="outline" disabled={busy||!ready} onClick={()=>void act(async()=>{
+      const {url}=await api<{url:string}>('beta-google',{remember})
+      window.location.assign(url)
+    })}>Continue with Google</Button>}
     <div className="auth-links">{mode==='login'?!evaluatorOnly&&<span>New to UNFOLD? <Link href="/register">Create an account</Link></span>:<Link href="/login">Back to log in</Link>}{demo&&<Link href="/demo">Evaluator demo</Link>}</div>
   </section>
 }

@@ -33,3 +33,15 @@ enable_signup = true
 enable_confirmations = false
 [auth.external.apple]
 enabled = false
+
+[auth.email.template.confirmation]
+subject = "Verify your UNFOLD email"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Reset your UNFOLD password"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.invite]
+subject = "Your invitation to UNFOLD"
+content_path = "./supabase/templates/invite.html"

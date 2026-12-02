@@ -13,7 +13,7 @@ update public.profiles set name=case right(id::text,1) when '1' then 'Auditor' w
 where id::text like '15000000-0000-4000-8000-00000000000%';
 insert into public.preferences(user_id,looking_for,min_age,max_age,intention,interests,personal_values,lifestyle,communication,availability)
 select id,array['Nonbinary'],18,65,'Open to exploring',
-  case right(id::text,1) when '1' then array['Reading'] when '2' then array['Films'] else array['Fitness'] end,
+  case right(id::text,1) when '1' then array['Reading'] when '2' then array['Fitness'] else array['Films'] end,
   array['Kindness'],2,'Prefer a call',array['Sunday']
 from public.profiles where id::text like '15000000-0000-4000-8000-00000000000%';
 
@@ -35,13 +35,17 @@ declare a uuid:='15000000-0000-4000-8000-000000000001';
 begin
   result:=u_discover();
   if jsonb_array_length(result)<>2 then raise exception 'Empty daily set did not backfill'; end if;
+  if result->0->>'id' is distinct from b::text then raise exception 'Unexpected weighted baseline order'; end if;
   result:=u_beta_discovery('for-you');
-  if result->>'ranking'<>'hybrid-v2' or result->'cards'->0->>'id'<>b::text then
+  if result->>'ranking'<>'hybrid-v2' or result->'cards'->0->>'id' is distinct from c::text then
     raise exception 'Expected catalog concept similarity to break a deterministic-score tie';
   end if;
   result:=u_beta_discovery('explore');
   if jsonb_array_length(result->'cards')<>2 then raise exception 'Explore omitted an eligible lower-ranked member'; end if;
   perform u_decide(b,'pass');
+  if jsonb_array_length(u_beta_discovery('for-you')->'cards')<>1 then
+    raise exception 'A pass should hide the reserved daily pick';
+  end if;
   if u_beta_discovery('reconsider')->'cards'->0->>'id' is distinct from b::text then
     raise exception 'Passed card not available to reconsider';
   end if;

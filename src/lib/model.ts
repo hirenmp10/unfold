@@ -12,7 +12,7 @@ export type Compatibility = {
   score:number; factors:Record<(typeof factorOrder)[number],number>;
   shared_values:string[]; shared_interests:string[]; shared_availability:string[]; shared_intention:string|null; shared_communication:string|null;
 }
-export type Recommendation = Card & { slot:number; compatibility:Compatibility }
+export type Recommendation = Card & { slot:number; compatibility:Compatibility; related_interests?:boolean }
 export type BetaDiscovery = {
   cards:Recommendation[]
   next:{before:string;after:string}|null

@@ -39,3 +39,41 @@ Priority uses P0 for access, safety or recovery, P1 for central product workflow
 | B31 | Premium experience felt insufficient to use regularly | P2 | Deferred with documented reason. This is product and design feedback. The audit preserves the visual design and corrects underlying workflow defects. |
 
 Actual test outcomes and the remaining deployment gate are recorded in the companion audit.
+
+## Feature-candidate follow-up
+
+The table above records the earlier UI-frozen stability audit. The rows below record the targeted follow-up on `unfold-v2.1-features`. Each browser check used synthetic data. SQL references are `tests/integration/beta-boundaries.sql` and `tests/integration/beta-features.sql`. Chromium write flows are in `tests/e2e/beta.spec.ts`. [Candidate results and paired screenshots](UNFOLD_2_1_FEATURE_CANDIDATE.md)
+
+| ID | Candidate status | Change, reproduction and verification |
+| --- | --- | --- |
+| B01 | Implemented, awaiting physical-device verification | Install from Chrome using the verified site. The extracted APK and original device were unavailable. The documented distribution is the PWA with a maskable icon. |
+| B02 | Implemented, awaiting physical-device verification | Follow the Safari Share menu instructions on iPhone. Chromium verified the manifest and installability. The original iPhone environment was unavailable. |
+| B03 | Implemented, awaiting physical-device verification | Verify foreground and background icon counts on a supported device. The worker test proves a server count drives the API and blocked connections are excluded in SQL. Physical badge behavior remains open. |
+| B04 | Fixed and verified for in-app delivery. Blocked by external authorization for live Push. | A stale in-app list formerly relied on a poll. Chromium confirmed message updates and reconnect. Push queue, encryption, settings, and generic copy passed local tests. VAPID-backed provider delivery remains open. |
+| B05 | Unable to reproduce after documented investigation | Compared five warmed loads per route on both builds, plus bounded production GETs. The reported slow growth with member count remains unconfirmed. |
+| B06 | Fixed and verified | Two independent Chromium sessions observed messages, typing and incoming interest. SQL verifies that discovery signals are visible only to the eligible member’s own city. |
+| B07 | Fixed and verified | The newcomer appears automatically in an initially empty Discover page. The synthetic UI flow measured 842 ms. The daily set is reserved across Home and Discover. |
+| B08 | Fixed and verified for the tested transient conditions | Offline startup showed a recovery surface. Reloading after reconnect restored Home without a spurious sign-out. |
+| B09 | Unable to reproduce after documented investigation | Browser coverage includes an aborted gallery request and a message sent while the other session is offline. The original network environment remains unavailable. |
+| B10 | Fixed and verified | Abort the first gallery read. Chromium restores the authorized image without a manual refresh. Upload interruption preserves the edit and allows retry. |
+| B11 | Fixed and verified in Chromium | The beta uses five primary mobile links and a separate Settings icon. Matched 390 px screenshots and layout checks cover the new navigation. |
+| B12 | Fixed and verified in Chromium | Privacy, notifications and account decisions are reachable from Settings. Paired captures and the 360, 390, 768 and 1440 px checks show the layout. |
+| B13 | Fixed and verified at sampled widths | Check the header and account landmarks at those four viewport widths. The responsive sweep found no horizontal overflow. |
+| B14 | Fixed and verified for candidate styling | Route transitions, action feedback and the match motif now use visible animations. The screenshots were captured with reduced motion, for which those animations are disabled by CSS. |
+| B15 | Fixed and verified for optional activities | Open a matched journey and answer a card in one session. The peer sees no choice until submitting. SQL also exercises the two-choice guess and its reveal. Original questions remain on existing journeys. |
+| B16 | Fixed and verified for hybrid ranking. Blocked by external authorization for live Gemini. | A Reading fixture prefers Films above a compatibility tie that the weighted feed previously gave to Fitness. Gemini is separately labeled and requires consent. |
+| B17 | Fixed and verified | Search by first-name prefix and apply an intention filter in the UI. SQL checks blocked and hidden profiles and per-viewer throttling. |
+| B18 | Fixed and verified | Explore showed both eligible fixtures, including the lower-ranked one. The browser exercised switching between curated and broader views. |
+| B19 | Fixed and verified | Pass, Reconsider and Undo Pass are available in the UI. Browser evidence confirms the eligible reserved card returns after undo. |
+| B20 | Fixed and verified | The authenticated logo and root resolve to Home in Chromium. |
+| B21 | Implemented, awaiting physical-device verification | A persistent Chromium session started at authenticated Home after restart and renewed an expired synthetic token. Physical PWA startup remains open. |
+| B22 | Fixed and verified | Browser and cookie tests distinguish session-only and remembered sign-in. Logout clears the authenticated session. |
+| B23 | Fixed and verified | The old file chooser was reset by design. A labeled editor now shows crop preview, save result and a rendered saved image. |
+| B24 | Fixed and verified | Zoom and rotate a loaded image, interrupt a save and retry. Chromium confirmed persistence. |
+| B25 | Fixed and verified | Change the primary photo. The candidate shows the replacement and immediately denies the previous version’s consent. |
+| B26 | Fixed and verified | Save a bio and reload. Chromium showed the private saved text in a read view with an Edit action. |
+| B27 | Fixed and verified | Edit, cancel, reopen, then confirm removal. The UI returns to Add bio. |
+| B28 | Fixed and verified | Private gallery and private bio have explicit visibility copy. Tests verify ownership, saved state and media denial to the other member. |
+| B29 | Fixed and verified in the consumer routes | Removed evaluator references in beta landing, support, terms and privacy, and retained evaluator copy on the separate build. |
+| B30 | Fixed and verified for candidate styling | The beta theme button cycles Light, Dark and Monochrome. Local preference persists in the same browser. |
+| B31 | Deferred with documented reason for product impact | New activities, navigation, settings, motion, chat controls and profile editing are implemented. Repeat-use behavior needs new voluntary tester feedback. |

@@ -33,13 +33,15 @@ export function AccountRefresh({member}:{member:string}) {
   return null
 }
 
-export function useAccountRefresh(refresh:()=>Promise<unknown>,interval=15000,enabled=betaEnabled) {
+export function useAccountRefresh(refresh:()=>Promise<unknown>,interval=15000,enabled=betaEnabled,city?:string) {
   useEffect(()=>{
     if (!enabled) return
     let closed=false
     let running=false
     let followUp=false
     let debounce:number|undefined
+    let cityChannel:RealtimeChannel|undefined
+    const client=city?realtimeClient():null
     const update=async()=>{
       if (closed||document.hidden||!navigator.onLine) return
       if (running) {followUp=true;return}
@@ -54,17 +56,26 @@ export function useAccountRefresh(refresh:()=>Promise<unknown>,interval=15000,en
       window.clearTimeout(debounce)
       debounce=window.setTimeout(()=>void update(),100)
     }
+    const connectCity=async()=>{
+      if (!city||!client||closed||cityChannel||!await authenticateRealtime(client)||closed||cityChannel) return
+      cityChannel=client.channel(`discover-${city}`)
+        .on('postgres_changes',{event:'*',schema:'public',table:'beta_discovery_updates',filter:`city=eq.${city}`},schedule)
+        .subscribe(status=>{if(status==='SUBSCRIBED')schedule()})
+    }
+    const reconnect=()=>{schedule();void connectCity().catch(()=>{})}
+    void connectCity().catch(()=>{})
     const poll=window.setInterval(schedule,interval)
     window.addEventListener(revisionEvent,schedule)
-    window.addEventListener('online',schedule)
+    window.addEventListener('online',reconnect)
     document.addEventListener('visibilitychange',schedule)
     return ()=>{
       closed=true
       window.clearTimeout(debounce)
       window.clearInterval(poll)
       window.removeEventListener(revisionEvent,schedule)
-      window.removeEventListener('online',schedule)
+      window.removeEventListener('online',reconnect)
+      if(client&&cityChannel) void client.removeChannel(cityChannel)
       document.removeEventListener('visibilitychange',schedule)
     }
-  },[enabled,interval,refresh])
+  },[enabled,interval,refresh,city])
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import {pushPreferences,pushSubscription} from './beta-push'
 import { assistantInput } from './beta-assistant'
 import { availability, cities, communications, genders, intentions, interests, prompts, reasons, values } from './options'
 
@@ -45,6 +46,23 @@ export const discoveryInput=z.object({
 
 export const operations = {
   'beta-assistant': assistantInput,
+  'beta-activity':z.object({p_match:id,p_card:z.enum(['this-or-that','would-you-rather','ideal-weekend','first-date','shared-story','guess','conversation','challenge']),p_answer:z.number().int().min(0).max(8).optional()}),
+  'beta-push-preferences':pushPreferences,
+  'beta-push-key':z.object({}),
+  'beta-push-subscribe':pushSubscription,
+  'beta-push-unbind':z.object({p_endpoint:z.url().max(600)}),
+  'beta-admin-mfa':z.discriminatedUnion('action',[
+    z.object({action:z.literal('status')}),
+    z.object({action:z.literal('enroll')}),
+    z.object({action:z.literal('verify'),factor:id,code:z.string().regex(/^\d{6}$/)}),
+  ]),
+  'beta-require-admin-mfa':z.object({}),
+  'beta-trust-queue':z.object({p_status:z.enum(['open','reviewing','resolved']).optional(),p_kind:z.enum(reasons).optional(),p_before:numberId.optional()}),
+  'beta-trust-evidence':z.object({p_report:numberId}),
+  'beta-trust-act':z.object({p_report:numberId,p_action:z.enum(['classify','assign','open','reviewing','resolved','warn','restrict','lift_restriction','suspend','restore']),p_reason:requiredText(8,400),p_severity:z.enum(['low','normal','high','urgent']).optional()}),
+  'beta-my-safety':z.object({}),
+  'beta-appeal':z.object({p_action:numberId,p_statement:requiredText(10,800)}),
+  'beta-review-appeal':z.object({p_appeal:numberId,p_approve:z.boolean(),p_reason:requiredText(8,400)}),
   'beta-notices': z.object({}),
   'beta-gallery-list': z.object({}),
   'beta-realtime': z.object({}),
@@ -55,7 +73,11 @@ export const operations = {
   'beta-typing': z.object({p_match:id}),
   'beta-notice-read': z.object({p_match:id,p_kind:z.enum(['match','scenario'])}),
   'beta-admin': z.object({}),
-  'beta-invite-create': z.object({email}),
+  'beta-invite-create': z.object({email,deliver:z.boolean().optional()}),
+  'beta-google':z.object({remember:z.boolean().default(true)}),
+  'beta-waitlist':z.object({email,captcha:z.string().min(1).max(2048)}),
+  'beta-feedback':z.object({p_category:z.enum(['Discovery','Journey','Messages','Profile','Accessibility','Reliability','Other']),p_rating:z.number().int().min(1).max(5),p_body:requiredText(10,800)}),
+  'beta-feedback-queue':z.object({p_id:numberId.optional()}),
   'beta-invite-revoke': z.object({p_id:id}),
   'beta-suspend': z.object({p_member:id,p_suspended:z.boolean()}),
   'beta-entitlement': z.object({p_member:id,p_enabled:z.boolean()}),

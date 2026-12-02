@@ -1,5 +1,7 @@
 import 'server-only'
-import { NextRequest } from 'next/server'
+import { after, NextRequest } from 'next/server'
+import {adminMfa} from './beta-mfa'
+import {deliverPush,vapidConfig} from './push-delivery'
 import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { operations, type Operation } from '@/lib/schema'
 import { hasRecentRecovery } from '@/lib/recovery'
@@ -8,7 +10,8 @@ import { evaluatorOnly } from '@/lib/evaluator'
 import { betaEnabled } from '@/lib/beta'
 import { betaAssistant,betaRanking } from './beta-ai'
 import { betaRecovery } from './beta-config'
-import { issueBetaInvitation,redeemBetaInvitation } from './beta-registration'
+import {betaGoogle,betaRegister,joinBetaWaitlist,limitBetaAuth} from './beta-access'
+import { issueBetaInvitation } from './beta-registration'
 import { mediaBucket, session, setSessionPreference, storageService } from '@/lib/supabase-server'
 import { RequestError, rpcError } from './http'
 
@@ -16,6 +19,7 @@ export async function runOperation(name:Operation, input:unknown, request:NextRe
   const callback=new URL('/auth/callback',process.env.APP_ORIGIN || request.nextUrl.origin)
   if (name==='login') {
     const {email,password,remember}=operations.login.parse(input)
+    if(betaEnabled)await Promise.all([limitBetaAuth(request,'login',email),limitBetaAuth(request,'login-network')])
     const db=await session(remember)
     const result=await db.auth.signInWithPassword({email,password})
     if (result.error?.status===429) throw new RequestError(429,'Too many sign-in attempts. Try again later.')
@@ -25,8 +29,18 @@ export async function runOperation(name:Operation, input:unknown, request:NextRe
     return {signedIn:true}
   }
   const db=await session()
+  if (name==='beta-google'||name==='beta-waitlist') {
+    if(!betaEnabled)throw new RequestError(404,'Unknown operation.')
+    if(name==='beta-google'){
+      const {remember}=operations[name].parse(input)
+      const redirect=await betaGoogle(await session(remember),request,callback)
+      await setSessionPreference(remember)
+      return redirect
+    }
+    return joinBetaWaitlist(request,input)
+  }
   if (name==='register') {
-    if (betaEnabled) return redeemBetaInvitation(input)
+    if (betaEnabled) return betaRegister(db,request,callback,input)
     if (evaluatorOnly) throw new RequestError(403,'This evaluation uses the fictional demo accounts.')
     const {email,password,birth_date,adult,privacy}=operations.register.parse(input)
     const result=await db.auth.signUp({email,password,options:{data:{birth_date,adult,privacy},emailRedirectTo:callback.href}})
@@ -38,6 +52,7 @@ export async function runOperation(name:Operation, input:unknown, request:NextRe
     if (betaEnabled&&!betaRecovery()) throw new RequestError(503,'Email recovery is unavailable in this beta. Contact the organizer for account support.')
     callback.searchParams.set('next','reset-password')
     const {email}=operations.forgot.parse(input)
+    if(betaEnabled)await limitBetaAuth(request,'recover',email)
     if (demoAccounts.some(account=>account.email===email.toLowerCase())) return {}
     const result=await db.auth.resetPasswordForEmail(email,{redirectTo:callback.href})
     if (result.error?.status===429) throw new RequestError(429,'Wait before requesting another reset link.')
@@ -73,6 +88,20 @@ export async function runOperation(name:Operation, input:unknown, request:NextRe
       if (data.session?.user.id!==user.id) throw new RequestError(401,'Sign in to continue.')
       return {accessToken:data.session.access_token,expiresAt:data.session.expires_at}
     }
+    if (name==='beta-push-key') {
+      operations[name].parse(input)
+      return {publicKey:vapidConfig()?.publicKey??null}
+    }
+    if (name==='beta-push-subscribe') {
+      if(!vapidConfig())throw new RequestError(503,'Background notifications are unavailable.')
+      const subscription=operations[name].parse(input)
+      const result=await storageService().rpc('u_beta_push_bind',{
+        p_member:user.id,p_endpoint:subscription.endpoint,p_p256dh:subscription.keys.p256dh,p_auth:subscription.keys.auth,
+      })
+      if(result.error)rpcError(result.error)
+      return {}
+    }
+    if (name==='beta-admin-mfa') return adminMfa(db,input)
     if (name==='beta-assistant') return betaAssistant(db,user.id,input)
     if (name==='beta-rank') {
       operations[name].parse(input)
@@ -109,6 +138,7 @@ export async function runOperation(name:Operation, input:unknown, request:NextRe
   const procedure=name==='save-profile' ? 'u_save_profile' : `u_${name}`
   const {data,error}=await db.rpc(procedure,payload)
   if (error) rpcError(error)
+  if (betaEnabled&&vapidConfig()&&['send','decide','progress'].includes(name))after(deliverPush)
   if (name==='export'&&betaEnabled) {
     const bio=await db.rpc('u_beta_bio')
     // A pending deletion may already have disabled profile edits.

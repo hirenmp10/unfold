@@ -3,8 +3,9 @@ import Link from 'next/link'
 import { Bell, Compass, HeartHandshake, House, LogOut, MessageCircle, Settings, ShieldCheck, Sparkles, UserRound } from 'lucide-react'
 import { betaEnabled } from '@/lib/beta'
 import { api,ApiError } from '@/lib/browser'
-import { useCallback,useEffect } from 'react'
+import { useCallback,useEffect,useState } from 'react'
 import type { Member } from '@/lib/model'
+import {removeDeviceNotifications} from './notification-preferences'
 import { ThemeButton } from './theme'
 import { Brand } from './wordmark'
 import { Button } from './ui/button'
@@ -16,11 +17,13 @@ const links=[['Home','/home',House],['Discover','/discover',Compass],['Connectio
 
 export function AppShell({member,page,children}:{member:Member;page:string;children:React.ReactNode}) {
   const {busy,notice,act}=useFeedback()
+  const [unread,setUnread]=useState(0)
   const nav=member.suspended||member.deleting?[['Settings','/settings',Settings] as const]:member.moderator?[['Moderation','/admin',ShieldCheck] as const]:member.completed?links:[['Profile setup','/onboarding',UserRound] as const]
   const accountHome=member.suspended||member.deleting?'/settings':member.moderator?'/admin':member.completed?'/home':'/onboarding'
   const syncAccount=useCallback(async()=>{
     try {
       const latest=await api<{unread:number;restricted:boolean}>('beta-unread')
+      setUnread(latest.unread)
       if (navigator.setAppBadge && navigator.clearAppBadge) {
         await (latest.unread ? navigator.setAppBadge(latest.unread) : navigator.clearAppBadge()).catch(()=>{})
       }
@@ -35,23 +38,25 @@ export function AppShell({member,page,children}:{member:Member;page:string;child
   },[member.moderator,member.suspended,member.deleting])
   function logout() {
     void act(async()=>{
+      if(betaEnabled)await removeDeviceNotifications().catch(()=>{})
       await api('logout')
       await navigator.clearAppBadge?.().catch(()=>{})
       try { sessionStorage.removeItem(`unfold-onboarding-${member.id}`) } catch {}
       window.location.replace('/login')
     })
   }
-  return <div className="shell">
+  return <div className={betaEnabled&&member.completed&&!member.moderator&&!member.suspended&&!member.deleting?"shell shell-beta":"shell"}>
     {betaEnabled&&<AccountRefresh member={member.id}/>}
     <aside className="side">
       <Brand href={accountHome}/>
-      <nav className="app-nav" aria-label="Your account">{nav.map(([label,href,Icon])=><Link key={href} href={href} aria-current={page===href?'page':undefined}><Icon size={18} aria-hidden="true"/><span>{label}</span></Link>)}</nav>
+      <nav className="app-nav" aria-label="Your account">{nav.map(([label,href,Icon])=><Link key={href} href={href} data-secondary={href==='/settings'||href==='/premium'?'true':undefined} aria-current={page===href?'page':undefined}><Icon size={18} aria-hidden="true"/><span>{label}</span></Link>)}</nav>
       <div className="side-bottom">{member.is_demo&&<small><ShieldCheck size={15}/> Fictional demo cohort</small>}<Link href="/support">Support</Link></div>
     </aside>
     <div className="app-main"><header className="app-top"><Brand href={accountHome}/>{betaEnabled&&member.completed&&!member.moderator&&!member.suspended&&!member.deleting&&<>
       <Button asChild variant="ghost" size="small" className="icon-button"><Link href="/studio" aria-label="Studio"><Sparkles size={18}/></Link></Button>
-      <Button asChild variant="ghost" size="small" className="icon-button"><Link href="/notifications" aria-label="Notifications"><Bell size={18}/></Link></Button>
-      </>}<ThemeButton/><Button size="small" variant="ghost" onClick={logout} disabled={busy}><LogOut size={15}/> Log out</Button></header>
+      <Button asChild variant="ghost" size="small" className="icon-button"><Link className="header-notifications" href="/notifications" aria-label={unread?'Notifications, '+unread+' unread messages':'Notifications'}><Bell size={18}/>{unread>0&&<span className="header-badge" aria-hidden="true">{unread>99?'99+':unread}</span>}</Link></Button>
+      <Button asChild variant="ghost" size="small" className="icon-button beta-mobile-settings"><Link href="/settings" aria-label="Settings"><Settings size={18}/></Link></Button>
+      </>}<ThemeButton/><Button size="small" variant="ghost" className="shell-logout" aria-label="Log out" onClick={logout} disabled={busy}><LogOut size={15}/> <span>Log out</span></Button></header>
       <main className="app-content" id="main"><Feedback notice={notice}/>{children}</main>
     </div>
   </div>

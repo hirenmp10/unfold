@@ -1,6 +1,7 @@
 'use client'
 import { useSyncExternalStore } from 'react'
-import { Moon, Sun } from 'lucide-react'
+import { Contrast,Moon,Sun } from 'lucide-react'
+import { betaEnabled } from '@/lib/beta'
 import { Button } from './ui/button'
 
 const eventName='unfold-theme'
@@ -8,13 +9,16 @@ function subscribe(callback:()=>void) {
   window.addEventListener(eventName,callback)
   return ()=>window.removeEventListener(eventName,callback)
 }
+const currentTheme=()=>document.documentElement.dataset.theme
 export function ThemeButton() {
-  const dark=useSyncExternalStore(subscribe,()=>document.documentElement.dataset.theme==='dark',()=>false)
+  const theme=useSyncExternalStore(subscribe,currentTheme,()=>undefined)
+  const next=theme==='dark'?(betaEnabled?'monochrome':'light'):theme==='monochrome'?'light':'dark'
   function toggle() {
-    const theme=dark?'light':'dark'
-    document.documentElement.dataset.theme=theme
-    try { localStorage.setItem('unfold-theme',theme) } catch {}
+    document.documentElement.dataset.theme=next
+    try { localStorage.setItem('unfold-theme',next) } catch {}
     window.dispatchEvent(new Event(eventName))
   }
-  return <Button type="button" size="small" variant="ghost" className="icon-button theme-button" aria-label={dark?'Use light theme':'Use dark theme'} onClick={toggle}>{dark?<Sun size={18}/>:<Moon size={17}/>}</Button>
+  return <Button type="button" size="small" variant="ghost" className="icon-button theme-button" aria-label={'Use '+next+' theme'} onClick={toggle}>
+    {next==='light'?<Sun size={18}/>:next==='monochrome'?<Contrast size={17}/>:<Moon size={17}/>}
+  </Button>
 }

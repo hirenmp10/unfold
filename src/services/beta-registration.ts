@@ -3,6 +3,7 @@ import { createHash,randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { registration } from '@/lib/schema'
 import { session,storageService } from '@/lib/supabase-server'
+import {sendInvite} from './invite-mail'
 import { RequestError,rpcError } from './http'
 
 const digest=(value:string)=>createHash('sha256').update(value).digest('hex')
@@ -30,9 +31,9 @@ export async function redeemBetaInvitation(input:unknown) {
 }
 
 export async function issueBetaInvitation(db:Awaited<ReturnType<typeof session>>,input:unknown) {
-  const {email}=z.object({email:z.email().max(254)}).parse(input)
+  const {email,deliver}=z.object({email:z.email().max(254),deliver:z.boolean().optional()}).parse(input)
   const code=randomBytes(32).toString('base64url')
   const {error}=await db.rpc('u_beta_invite_create',{p_email:email.toLowerCase(),p_digest:digest(code)})
   if (error) rpcError(error)
-  return {code}
+  return {code,delivered:deliver===true&&await sendInvite(email,code)}
 }

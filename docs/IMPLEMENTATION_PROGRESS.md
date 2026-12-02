@@ -38,3 +38,7 @@ Audited the frozen beta candidate on `unfold-v2.1` using synthetic accounts, loc
 Each public median used five requests after one warm-up per route from the same Cloud runner. Five warmed authenticated Chromium navigations measured 148 ms TTFB and 1,294 ms DOMContentLoaded for Home and 154 ms TTFB and 1,522 ms DOMContentLoaded for Profile. These are single-runner observations.
 
 [Remaining 2.1 backlog](UNFOLD_2_1_BACKLOG.md)
+
+## 3 December 2026 IST — UNFOLD 2.1 feature candidate
+
+Implemented the candidate on a separate branch with an annotated rollback tag for the deployed stability release. Rehearsed six additive migrations and verified synthetic admission, discovery, activity and photo privacy, notification preferences, private editing, Realtime reconnect, administrator TOTP and appeals. The production beta and evaluator received read-only checks. See the [feature candidate report](UNFOLD_2_1_FEATURE_CANDIDATE.md) for paired screenshots, measured results and release boundaries.

@@ -4,6 +4,7 @@ import '@fontsource/fraunces/400.css'
 import '@fontsource/fraunces/400-italic.css'
 import './globals.css'
 import './presentation.css'
+import './beta-polish.css'
 import { betaEnabled } from '@/lib/beta'
 import { BetaConnection } from '@/components/beta-connection'
 

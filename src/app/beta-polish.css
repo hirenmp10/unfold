@@ -1,0 +1,41 @@
+:root[data-theme=monochrome] {
+  --page:#f2f2f2;--surface:#fff;--surface2:#eaeaea;--ink:#181818;--muted:#494949;
+  --line:#cfcfcf;--plum:#272727;--accent:#383838;--rose:#ededed;--peach:#e4e4e4;
+  --lavender:#e8e8e8;--sage:#e2e2e2;--sage-ink:#343434;--on-plum:#fff;
+  --shadow:0 14px 38px -24px #19191955;--lift:0 19px 35px -24px #1919197a;
+}
+.beta-mobile-settings {display:none}
+.header-notifications {position:relative}
+.header-badge {position:absolute;top:-2px;right:-3px;min-width:17px;height:17px;padding:0 3px;border-radius:12px;background:var(--plum);color:var(--on-plum);font-size:.65rem;line-height:17px;text-align:center}
+.discover-controls {display:grid;gap:16px}
+.segmented {display:flex;flex-wrap:wrap;gap:5px}
+.discover-filter {display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+.discover-filter label {flex:1 1 185px;min-width:0}
+.discover-cards {grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))}
+.preserve-lines {white-space:pre-wrap;overflow-wrap:anywhere}
+.photo-edit-controls {justify-items:start}
+.photo-editor {display:grid;grid-template-columns: minmax(150px,1fr) minmax(165px,1fr);align-items:start;gap:16px;width:100%}
+.crop-preview {width:100%;max-width:320px;height:auto;aspect-ratio:1;border-radius:12px;background:var(--surface2)}
+.photo-editor progress {width:100%}
+.beta-update {display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:12px;padding:11px;background:var(--rose);color:var(--ink)}
+.optional-activities {background:color-mix(in srgb,var(--surface),var(--lavender) 22%)}
+.settings-shortcuts {gap:8px}
+@media(max-width:780px) {
+  .shell-beta .app-nav {grid-template-columns:repeat(5,minmax(0,1fr))}
+  .shell-beta .app-nav [data-secondary=true] {display:none}
+  .shell-beta .beta-mobile-settings {display:inline-flex}
+  .shell-beta .shell-logout {width:40px;padding:0}
+  .shell-beta .shell-logout span {display:none}
+  .shell-beta .app-top {gap:1px;padding-inline:12px}
+}
+@media(max-width:520px) {
+  .photo-editor {grid-template-columns:1fr}
+  .crop-preview {width:min(100%,240px)}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .shell-beta .app-content {animation:beta-enter .24s ease-out both}
+  .shell-beta .match-motif {animation:beta-match .55s cubic-bezier(.18,.8,.35,1.2) both}
+  .shell-beta .button:active {transform:scale(.98)}
+}
+@keyframes beta-enter {from{opacity:.6;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@keyframes beta-match {from{opacity:.5;transform:scale(.85)}to{opacity:1;transform:scale(1)}}

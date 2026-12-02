@@ -1,7 +1,7 @@
 name: Private beta checks
 on:
   push:
-    branches: [unfold-v2-beta]
+    branches: [unfold-v2-beta, unfold-v2.1-features]
   workflow_dispatch:
 
 permissions:
@@ -10,7 +10,11 @@ permissions:
 jobs:
   beta:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,17 +41,22 @@ jobs:
           ENV
           echo "E2E_BETA_ADMIN_CODE_FILE=$RUNNER_TEMP/unfold-beta-first-code" >> "$GITHUB_ENV"
           node --env-file=.env.local --import tsx scripts/bootstrap-beta.ts beta-admin@example.com "$RUNNER_TEMP/unfold-beta-first-code"
+      - name: Verify beta data and authorization boundaries
+        run: |
+          export DATABASE_URL="$(node --env-file=.env.local -p 'process.env.SUPABASE_DB_URL')"
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f tests/integration/beta-boundaries.sql -f tests/integration/beta-features.sql
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run test:e2e -- beta.spec.ts
         env:
           E2E_PRODUCTION: "true"
+          E2E_BROWSER: ${{ matrix.browser }}
           E2E_BETA: "true"
           E2E_BETA_SCREENSHOTS: beta-screenshots
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: beta-screenshots
+          name: beta-screenshots-${{ matrix.browser }}
           path: beta-screenshots/*.png
 
   hosted-public:
