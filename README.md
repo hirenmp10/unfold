@@ -58,7 +58,7 @@ docs/              Product, engineering, deployment and interview material
 
 ## Checks and deployment
 
-[Production evaluator entry](https://unfold-azure-one.vercel.app/demo) is publicly reachable. Evaluator accounts and the hosted walkthrough are pending cloud fixture setup.
+[Production evaluator entry](https://unfold-azure-one.vercel.app/demo) opens the hosted demo. Start as Aanya, then open a separate browser profile or private window for Kabir. Use Meera to review fictional reports.
 
 ```sh
 npm run check
@@ -71,6 +71,8 @@ npm run test:e2e
 ```
 
 `npm run check` runs lint, TypeScript, Vitest and a production build. SQL assertions use an isolated database and run in a rolled-back transaction. The concurrency suite creates and removes two fictional identities in the same test project. Playwright expects freshly seeded demo accounts and local email confirmation disabled. Restore the pair before rerunning the journey. The optional evaluator-only build keeps the public demo entry and closes the web signup route. Hosted tests use a separate ignored `.env.evaluator.local` file.
+
+The hosted Chromium suite passed the two-user journey, private media and Realtime checks, moderation and the evaluator registration boundary. Desktop and mobile landing captures are attached to the run. [Hosted test run and screenshots](https://github.com/hirenmp10/unfold/actions/runs/46815844565)
 
 [Submission record](docs/SUBMISSION_READY.md) summarizes the project and its verification status. [Deployment](docs/DEPLOYMENT.md) covers setting up Supabase, GitHub and Vercel. [Audit report](docs/AUDIT_REPORT.md) lists findings, fixes and verification. [Completion report](docs/COMPLETION_REPORT.md) records setup and pending external work. [Known limitations](docs/KNOWN_LIMITATIONS.md) lists operating constraints and launch gaps. [Submission answers](docs/SUBMISSION_ANSWERS.md) follows the actual eLitmus form prompts.
 

@@ -7,8 +7,8 @@
 | Differentiation | Guided activities, mutual skip, version-specific photo permissions and persisted chat with Realtime. Paired browser scenarios and authorization checks exercised. |
 | Trust and business | Reporting, blocking, moderator scope, consent controls, account deletion, product events and simulated pricing. SQL and browser checks cover private access and fixture boundaries. |
 | Quality | Lint, strict types, Vitest, production build, SQL and Chrome browser QA. Actual screenshots included. |
-| Submission | Setup, demo, architecture, product strategy, legal research, form answer draft, and interview preparation are in the repository. Vercel and GitHub publication are pending authorized external accounts. |
+| Submission | Setup, demo, architecture, product strategy, legal research, form answer draft, and interview preparation are in the repository. GitHub and Vercel publication verified. |
 
 A follow-up audit added forward migrations for identity, photo consent, reports and messaging, and added Chromium and concurrent database regressions. See [Audit report](AUDIT_REPORT.md) and [Completion report](COMPLETION_REPORT.md) for verification and remaining external checks. For the next authorized publication steps see [Deployment](DEPLOYMENT.md).
 
-The release handoff adds an evaluator-only entry, a scoped operator rewind, deployment env and database checks, and a public-origin browser smoke command. The owner-side GitHub, Supabase and Vercel setup remains pending. [Submission record](SUBMISSION_READY.md) · [Hosted verification](HOSTED_CHECKLIST.md)
+The release handoff adds an evaluator-only entry, a scoped operator rewind, deployment env and database checks, and a public-origin browser smoke command. The hosted database preflight checked migration content, RLS, grants, storage, Realtime publication and fixture scope. Four Chromium tests passed against Vercel. Provider Auth configuration remains a dashboard task. [Hosted run](https://github.com/hirenmp10/unfold/actions/runs/46815844565) [Submission record](SUBMISSION_READY.md) · [Hosted verification](HOSTED_CHECKLIST.md)

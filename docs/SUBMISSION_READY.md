@@ -6,11 +6,11 @@
 | --- | --- |
 | Product | UNFOLD |
 | Tagline | Discover the person, not just the profile. |
-| Live application URL | [Vercel production](https://unfold-azure-one.vercel.app/demo), HTTP 200 on the evaluator entry |
+| Live application URL | [Vercel production](https://unfold-azure-one.vercel.app/demo), public evaluator entry verified |
 | GitHub repository URL | [hirenmp10/unfold](https://github.com/hirenmp10/unfold) |
-| Supabase evaluator environment | Eight migrations applied. RLS enabled on 18 public tables, portrait bucket private, and messages in the Realtime publication. Hosted fixtures and Auth redirects pending. |
-| Hosted smoke checks | Public home and demo routes returned HTTP 200. Hosted evaluator journey remains pending fixture setup. |
-| Submission readiness | Ready for local evaluation. Public submission requires working hosted evaluator accounts and walkthrough verification. |
+| Supabase evaluator environment | Eight migrations verified, RLS on 18 public tables, 22 private portraits, 23 fictional accounts and messages in the Realtime publication. Supabase provider signup and redirect settings still require owner access. |
+| Hosted smoke checks | Four Chromium tests passed, including the two-user journey, private media, Realtime and moderation. [Hosted run](https://github.com/hirenmp10/unfold/actions/runs/46815844565) |
+| Submission readiness | Hosted evaluator walkthrough verified. Complete the provider Auth settings and review the form before submitting. |
 
 ## Problem and differentiator
 
@@ -18,7 +18,7 @@ Early-career professionals in Bengaluru may prefer a few understandable introduc
 
 ## Demo credentials
 
-Available on the seeded local evaluator database. The same fictional credentials are created when the operator seeds the dedicated cloud project.
+All three fictional accounts are available in the hosted evaluator environment.
 
 | Role | Email | Demo password |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ The age declaration is self-reported. Before real-user operation, review the pha
 
 The local rechecks used PostgreSQL, Supabase Auth, PostgREST, Storage, Realtime and Mailpit. The database catalog check confirmed the RLS settings on all 18 app tables, auth triggers, scoped grants, the private bucket, Realtime publication, two demo members and the moderator. The checkout passed lint, strict TypeScript and the optimized build, with 12 Vitest tests, 62 PostgreSQL assertions and four concurrency checks. The standard Chromium suite passed five tests, and the evaluator-only production build passed its four selected tests. Those browser tests cover the two-person journey, consent gates, WebSocket delivery, retry deduplication, reporting, blocking, protected navigation and the shared demo entry.
 
-The scoped reset was exercised after a completed browser run. It retained account and portrait identifiers, unrelated messages and report records. Gitleaks scanned the Git history without reporting a leak. GitHub publication succeeded on 1 December 2026. The remote commit and source tree were verified. Vercel reported the production build for `a3f60b4` ready and the public routes responded. GitHub Actions passed the lint, type check, unit test and build step, then failed at the database test step. [Hosted checklist](HOSTED_CHECKLIST.md) · [Baseline audit](AUDIT_REPORT.md)
+The scoped reset was exercised after a completed browser run. It retained account and portrait identifiers, unrelated messages and report records. Gitleaks scanned the Git history without reporting a leak. GitHub publication succeeded on 1 December 2026. The remote commit and source tree were verified. The hosted suite passed on 2 December 2026. Earlier GitHub quality runs encountered a PostgreSQL backend crash during two direct permission probes. The tests now check the effective grants and retain the authorized calls and separate journey checks. [Hosted checklist](HOSTED_CHECKLIST.md) · [Baseline audit](AUDIT_REPORT.md)
 
 ## Limitations and future improvements
 
@@ -66,4 +66,4 @@ The shared public personas can still be used by multiple reviewers, so restore t
 
 AI assisted the implementation, tests, copy, artwork and documentation. The underlying framework, tooling and font packages are listed with attribution. Review the product decisions and verification results before submitting. [Third-party disclosures](THIRD_PARTY_DISCLOSURES.md) · [Decision log](DECISION_LOG.md)
 
-Complete Supabase Auth settings and fixture setup, run the hosted checklist, rewind the walkthrough for the evaluator, and add the verified URLs to the eLitmus form. [Exact deployment steps](DEPLOYMENT.md) · [Submission answer draft](SUBMISSION_ANSWERS.md)
+Complete Supabase provider Auth settings, then review the candidate details and add the verified URLs to the eLitmus form. [Exact deployment steps](DEPLOYMENT.md) · [Submission answer draft](SUBMISSION_ANSWERS.md)

@@ -2,6 +2,10 @@
 
 UNFOLD uses a personal GitHub repository, a dedicated Supabase project and a Vercel production project for the eLitmus evaluation. Keep all three under accounts you control. Use Node 24, run `npm ci` from the repository root, and keep secrets in provider settings and ignored local env files.
 
+The current production origin is https://unfold-azure-one.vercel.app. Reuse the dedicated project already connected to Vercel. The hosted preflight accepts migration records by repository version or by matching the name and complete SQL when the Supabase connector generated the timestamps. Do not reapply these migrations based on the timestamp difference alone.
+
+For a Vercel deployment with the Supabase Marketplace database variables, use `sh scripts/seed-vercel-evaluator.sh verify && npm run build` as a one-off deployment override. Use `seed` only on an unseeded project or `reset-journey` after a shared hosted test. The script uses the existing server-side database credentials and verifies TLS against the Supabase root certificate. Keep the normal project build command unchanged.
+
 ## 1. Publish the source to GitHub
 
 1. Create an empty repository under your personal GitHub account. Choose public visibility, or grant the eLitmus reviewers access to a private repository. A private organization repository is incompatible with Vercel Hobby Git deployment. [Vercel Git deployment rules](https://vercel.com/docs/git)
@@ -68,7 +72,7 @@ node --env-file=.env.evaluator.local --import tsx scripts/verify-evaluator.ts
 ## 3. Deploy the app on Vercel
 
 1. Sign in as the owner of the intended Vercel project, connect GitHub, and import the repository. Select the Next.js preset, repository root, `main` as the production branch, Node 24.x, and the standard npm build. Choose the project name and identify its final production domain in **Domains**. Use that canonical domain for Auth redirects, the origin setting and evaluator links.
-2. In **Settings → Environment Variables**, add the variables below to **Production**. Build-time `NEXT_PUBLIC_*` changes require a redeploy. Mark the service key sensitive in Vercel. Keep the Postgres URL and project operator credentials in local tooling only.
+2. In **Settings → Environment Variables**, add the variables below to **Production**. Build-time `NEXT_PUBLIC_*` changes require a redeploy. Mark the service key sensitive in Vercel. Keep operator credentials server-side. For ordinary local verification, put the Postgres URL in the ignored evaluator env file. Vercel Marketplace injects a database URL that only the operator build override uses.
 
 | Variable | Vercel Production |
 | --- | --- |
