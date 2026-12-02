@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { assistantInput } from './beta-assistant'
 import { availability, cities, communications, genders, intentions, interests, prompts, reasons, values } from './options'
 
 export function isAdult(date: string, today = new Date()) {
@@ -34,6 +35,14 @@ export const profile = z.object({
 }).refine(data => data.min_age<=data.max_age,{path:['max_age'],message:'Maximum age must be at least the minimum.'})
 
 export const operations = {
+  'beta-assistant': assistantInput,
+  'beta-notices': z.object({}),
+  'beta-notice-read': z.object({p_match:id,p_kind:z.enum(['match','scenario'])}),
+  'beta-admin': z.object({}),
+  'beta-invite-create': z.object({email}),
+  'beta-invite-revoke': z.object({p_id:id}),
+  'beta-entitlement': z.object({p_member:id,p_enabled:z.boolean()}),
+  'beta-bio': z.object({p_body:z.string().trim().max(450).optional()}),
   login: z.object({ email, password }),
   register: registration,
   forgot: z.object({ email }),

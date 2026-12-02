@@ -8,6 +8,11 @@ import { MessageList } from '@/components/journey'
 import { Legal } from '@/components/legal'
 import { ProfileEditor } from '@/components/profile'
 import { Moderation,Premium,Settings } from '@/components/settings'
+import { BetaAdmin,type BetaAdminData } from '@/components/beta-admin'
+import { BetaNotifications,BetaStudio } from '@/components/beta-tools'
+import { BetaBio } from '@/components/beta-profile'
+import { betaEnabled } from '@/lib/beta'
+import { betaRecovery } from '@/services/beta-config'
 import { AppShell } from '@/components/shell'
 import { Button } from '@/components/ui/button'
 import type { AdminData,Connections,Person,Recommendation } from '@/lib/model'
@@ -36,17 +41,23 @@ export default async function Page({params,searchParams}:Props) {
       const {data}=await (await session()).auth.getClaims()
       if (!hasRecentRecovery(data?.claims.amr)) redirect('/forgot-password')
     }
-    return <><PublicHeader/><main className="auth-main" id="main"><AuthForm mode={page as AuthMode} ready={ready} demo={demoEnabled} expired={search.link==='expired'} resetDone={page==='login'&&search.reset==='success'}/></main><PublicFooter/></>
+    return <><PublicHeader/><main className="auth-main" id="main"><AuthForm mode={page as AuthMode} ready={ready} demo={demoEnabled} expired={search.link==='expired'} resetDone={page==='login'&&search.reset==='success'} recovery={!betaEnabled||betaRecovery()}/></main><PublicFooter/></>
   }
   if (legalPages.includes(page)) return <><PublicHeader/><main id="main"><Legal kind={page as 'privacy'|'terms'|'support'}/></main><PublicFooter/></>
   if (page==='demo'&&demoEnabled) return <><PublicHeader/><main id="main"><DemoAccess ready={configured()}/></main><PublicFooter/></>
-  if (!accountPages.includes(page)) notFound()
+  if (!accountPages.includes(page)&&!(betaEnabled&&['studio','notifications'].includes(page))) notFound()
 
   const auth=await protectedPage(page)
   if (!auth) return <><PublicHeader/><main className="content-wrap" id="main"><Empty title="Account access is unavailable">Visit Support if you believe this is an error.</Empty><Button asChild variant="outline" className="mt-3"><Link href="/support">Support</Link></Button></main><PublicFooter/></>
   const {db,member}=auth
   let content:React.ReactNode
   switch(page) {
+    case 'studio': {
+      const [recs,plus]=await Promise.all([query<Recommendation[]>(db,'u_discover'),query<boolean>(db,'u_beta_plus')])
+      content=<BetaStudio suggested={recs.map(({id,name})=>({id,name}))} plus={plus}/>
+      break
+    }
+    case 'notifications': content=<BetaNotifications initial={await query(db,'u_beta_notices')} enabled={member.notifications}/>;break
     case 'home': {
       const [recs,connections]=await Promise.all([query<Recommendation[]>(db,'u_discover'),query<Connections>(db,'u_connections')])
       content=<Dashboard member={member} recommendations={recs} connections={connections}/>
@@ -59,10 +70,14 @@ export default async function Page({params,searchParams}:Props) {
       content=<MessageList connections={matches} me={member.id} selected={typeof search.match==='string'?search.match:undefined}/>
       break
     }
-    case 'onboarding': case 'profile': content=<ProfileEditor member={member} editing={page==='profile'}/>;break
+    case 'onboarding': case 'profile':
+      content=<div className="section-stack"><ProfileEditor member={member} editing={page==='profile'}/>{betaEnabled&&page==='profile'&&<BetaBio initial={await query<string>(db,'u_beta_bio')}/>}</div>;break
     case 'settings': content=<Settings initial={member} initialBlocks={member.deleting||member.suspended?[]:await query<Person[]>(db,'u_blocks')}/>;break
-    case 'premium': content=<Premium initial={member}/>;break
-    case 'admin': content=<Moderation initial={await query<AdminData>(db,'u_admin')}/>;break
+    case 'premium':
+      content=betaEnabled?<section className="section-stack form-width"><h1>UNFOLD Plus.</h1><div className="panel">
+        <h2>{await query<boolean>(db,'u_beta_plus')?'Complimentary beta access':'Standard beta access'}</h2>
+        <p>Plus includes optional provider-backed writing assistance where enabled. Matching, chat and safety controls are free. This beta has no billing.</p></div></section>:<Premium initial={member}/>;break
+    case 'admin': content=<div className="section-stack"><Moderation initial={await query<AdminData>(db,'u_admin')}/>{betaEnabled&&<BetaAdmin initial={await query<BetaAdminData>(db,'u_beta_admin')}/>}</div>;break
   }
   return <AppShell member={member} page={`/${page}`}>{content}</AppShell>
 }

@@ -524,3 +524,9 @@ input:not([type=checkbox],[type=radio],[type=range]), select, textarea {
   .hero-art { padding-inline: 4px; }
   .hero-figure { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
 }
+
+.beta-tool-grid { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px }
+@media(max-width:580px) { .beta-tool-grid { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+
+.beta-offline { background:var(--plum);color:var(--on-plum);text-align:center;padding:8px }
+.beta-install { position:fixed;z-index:16;inset:auto 16px max(128px,env(safe-area-inset-bottom)) auto;box-shadow:var(--lift) }

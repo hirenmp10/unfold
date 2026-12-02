@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
-import { Compass, HeartHandshake, House, LogOut, MessageCircle, Settings, ShieldCheck, Sparkles, UserRound } from 'lucide-react'
+import { Bell, Compass, HeartHandshake, House, LogOut, MessageCircle, Settings, ShieldCheck, Sparkles, UserRound } from 'lucide-react'
+import { betaEnabled } from '@/lib/beta'
 import { api } from '@/lib/browser'
 import type { Member } from '@/lib/model'
 import { ThemeButton } from './theme'
@@ -27,7 +28,10 @@ export function AppShell({member,page,children}:{member:Member;page:string;child
       <nav className="app-nav" aria-label="Your account">{nav.map(([label,href,Icon])=><Link key={href} href={href} aria-current={page===href?'page':undefined}><Icon size={18} aria-hidden="true"/><span>{label}</span></Link>)}</nav>
       <div className="side-bottom">{member.is_demo&&<small><ShieldCheck size={15}/> Fictional demo cohort</small>}<Link href="/support">Support</Link></div>
     </aside>
-    <div className="app-main"><header className="app-top"><Brand/><ThemeButton/><Button size="small" variant="ghost" onClick={logout} disabled={busy}><LogOut size={15}/> Log out</Button></header>
+    <div className="app-main"><header className="app-top"><Brand/>{betaEnabled&&member.completed&&!member.moderator&&!member.suspended&&!member.deleting&&<>
+      <Button asChild variant="ghost" size="small" className="icon-button"><Link href="/studio" aria-label="Studio"><Sparkles size={18}/></Link></Button>
+      <Button asChild variant="ghost" size="small" className="icon-button"><Link href="/notifications" aria-label="Notifications"><Bell size={18}/></Link></Button>
+      </>}<ThemeButton/><Button size="small" variant="ghost" onClick={logout} disabled={busy}><LogOut size={15}/> Log out</Button></header>
       <main className="app-content" id="main"><Feedback notice={notice}/>{children}</main>
     </div>
   </div>

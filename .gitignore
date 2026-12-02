@@ -22,3 +22,5 @@ supabase/.branches/
 *.pgdump
 *.pem
 *.key
+
+beta-screenshots/

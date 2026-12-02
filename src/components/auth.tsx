@@ -5,6 +5,7 @@ import { ArrowRight, Heart, HeartHandshake, KeyRound, Leaf, LoaderCircle, Shield
 import { api } from '@/lib/browser'
 import { demoAccounts,demoPassword } from '@/lib/options'
 import { registration } from '@/lib/schema'
+import { betaEnabled } from '@/lib/beta'
 import { evaluatorOnly } from '@/lib/evaluator'
 import { Button } from './ui/button'
 import { Feedback,useFeedback } from './feedback'
@@ -19,7 +20,7 @@ const copies={
   'reset-password':['Choose a new password.','Use at least 10 characters.','Save password'],
 } as const
 
-export function AuthForm({mode,demo,ready,expired,resetDone}:{mode:AuthMode;demo:boolean;ready:boolean;expired:boolean;resetDone:boolean}) {
+export function AuthForm({mode,demo,ready,expired,resetDone,recovery=true}:{mode:AuthMode;demo:boolean;ready:boolean;expired:boolean;resetDone:boolean;recovery?:boolean}) {
   const [done,setDone]=useState('')
   const {busy,notice,act}=useFeedback()
   const [title,body,action]=copies[mode]
@@ -32,8 +33,9 @@ export function AuthForm({mode,demo,ready,expired,resetDone}:{mode:AuthMode;demo
       if (mode==='register') {
         const model=registration.safeParse({email,password,birth_date:input.get('birth_date'),adult:input.has('adult'),privacy:input.has('privacy')})
         if (!model.success) throw new Error(model.error.issues[0]?.message)
-        const response=await api<{signedIn:boolean}>('register',model.data)
+        const response=await api<{signedIn:boolean}>('register',betaEnabled?{...model.data,invitation:input.get('invitation')}:model.data)
         if (response.signedIn) window.location.replace('/onboarding')
+        else if (betaEnabled) window.location.replace('/login')
         else setDone('Check your email for the confirmation link. Open it in this browser to finish creating your account.')
       } else if (mode==='forgot-password') {
         await api('forgot',{email})
@@ -51,19 +53,20 @@ export function AuthForm({mode,demo,ready,expired,resetDone}:{mode:AuthMode;demo
   return <section className="auth-card panel">
     <Bloom className="auth-bloom"/>
     <span className="feature-icon">{mode.includes('password')?<KeyRound size={22}/>:<Leaf size={22}/>}</span>
-    <h1>{title}</h1><p>{body}</p>
+    <h1>{betaEnabled&&mode==='register'?'Join the private beta.':title}</h1><p>{betaEnabled&&mode==='register'?'Use the private invitation sent to your email address.':body}</p>
     {!ready&&<Feedback notice={{text:'Account access will be available once Supabase is configured.',error:true}}/>}
     {resetDone&&<Feedback notice={{text:'Password updated. Sign in with the new password.',error:false}}/>}
     {expired&&<Feedback notice={{text:'This sign-in or reset link has expired. Request a new link.',error:true}}/>}
-    {done?<Feedback notice={{text:done,error:false}}/>:<form className="form-stack" onSubmit={submit}>
+    {mode==='forgot-password'&&!recovery?<p className="mt-3">Email recovery is unavailable. Contact the beta organizer for account support.</p>:done?<Feedback notice={{text:done,error:false}}/>:<form className="form-stack" onSubmit={submit}>
       {mode!=='reset-password'&&<label>Email address<input name="email" type="email" autoComplete="email" maxLength={254} required/></label>}
       {mode!=='forgot-password'&&<label>Password<input name="password" type="password" autoComplete={mode==='login'?'current-password':'new-password'} minLength={mode==='login'?undefined:10} maxLength={72} required/></label>}
       {mode==='register'&&<>
+        {betaEnabled&&<label>Invitation code<input name="invitation" type="text" autoComplete="off" spellCheck={false} required maxLength={43}/></label>}
         <label>Date of birth<input name="birth_date" type="date" min="1900-01-01" autoComplete="bday" required/><small>Your date of birth stays private. We display your age.</small></label>
         <label className="check-label"><input name="adult" type="checkbox" required/>I declare that I am at least 18 years old.</label>
         <label className="check-label"><input name="privacy" type="checkbox" required/><span>I agree to the <Link href="/terms">Terms</Link> and have read the <Link href="/privacy">Privacy Notice</Link>.</span></label>
       </>}
-      {mode==='login'&&!evaluatorOnly&&<Link className="text-link" href="/forgot-password">Forgot password?</Link>}
+      {mode==='login'&&!evaluatorOnly&&recovery&&<Link className="text-link" href="/forgot-password">Forgot password?</Link>}
       <Feedback notice={notice}/><Button type="submit" disabled={busy||!ready}>{busy&&<LoaderCircle className="loading-icon" size={16} aria-hidden="true"/>}{busy?'Please wait…':action}</Button>
     </form>}
     <div className="auth-links">{mode==='login'?!evaluatorOnly&&<span>New to UNFOLD? <Link href="/register">Create an account</Link></span>:<Link href="/login">Back to log in</Link>}{demo&&<Link href="/demo">Evaluator demo</Link>}</div>

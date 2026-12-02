@@ -4,6 +4,10 @@ import { operations, type Operation } from '@/lib/schema'
 import { hasRecentRecovery } from '@/lib/recovery'
 import { demoAccounts } from '@/lib/options'
 import { evaluatorOnly } from '@/lib/evaluator'
+import { betaEnabled } from '@/lib/beta'
+import { betaAssistant } from './beta-ai'
+import { betaRecovery } from './beta-config'
+import { issueBetaInvitation,redeemBetaInvitation } from './beta-registration'
 import { mediaBucket, session, storageService } from '@/lib/supabase-server'
 import { RequestError, rpcError } from './http'
 
@@ -17,6 +21,7 @@ export async function runOperation(name:Operation, input:unknown, request:NextRe
     return {signedIn:true}
   }
   if (name==='register') {
+    if (betaEnabled) return redeemBetaInvitation(input)
     if (evaluatorOnly) throw new RequestError(403,'This evaluation uses the fictional demo accounts.')
     const {email,password,birth_date,adult,privacy}=operations.register.parse(input)
     const result=await db.auth.signUp({email,password,options:{data:{birth_date,adult,privacy},emailRedirectTo:callback.href}})
@@ -25,6 +30,7 @@ export async function runOperation(name:Operation, input:unknown, request:NextRe
     return {signedIn:Boolean(result.data.session)}
   }
   if (name==='forgot') {
+    if (betaEnabled&&!betaRecovery()) throw new RequestError(503,'Email recovery is unavailable in this beta. Contact the organizer for account support.')
     callback.searchParams.set('next','reset-password')
     const {email}=operations.forgot.parse(input)
     if (demoAccounts.some(account=>account.email===email.toLowerCase())) return {}
@@ -52,6 +58,15 @@ export async function runOperation(name:Operation, input:unknown, request:NextRe
   }
   const {data:{user}}=await db.auth.getUser()
   if (!user) throw new RequestError(401,'Sign in to continue.')
+  if (name.startsWith('beta-')) {
+    if (!betaEnabled) throw new RequestError(404,'Unknown operation.')
+    if (name==='beta-assistant') return betaAssistant(db,user.id,input)
+    if (name==='beta-invite-create') return issueBetaInvitation(db,input)
+    const {data,error}=await db.rpc('u_'+name.replaceAll('-','_'),operations[name].parse(input))
+    if (error) rpcError(error)
+    return data
+  }
+  if (name==='plan'&&betaEnabled) throw new RequestError(403,'Beta access is managed by the organizer.')
   if (name==='delete') {
     operations.delete.parse(input)
     const service=storageService()
@@ -77,5 +92,11 @@ export async function runOperation(name:Operation, input:unknown, request:NextRe
   const procedure=name==='save-profile' ? 'u_save_profile' : `u_${name}`
   const {data,error}=await db.rpc(procedure,payload)
   if (error) rpcError(error)
+  if (name==='export'&&betaEnabled) {
+    const bio=await db.rpc('u_beta_bio')
+    // A pending deletion may already have disabled profile edits.
+    if (bio.error && bio.error.code!=='42501') rpcError(bio.error)
+    return {email:user.email,...data,bio:bio.data??''}
+  }
   return name==='export' ? {email:user.email,...data} : data
 }
