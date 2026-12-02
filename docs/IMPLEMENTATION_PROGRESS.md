@@ -18,3 +18,23 @@ The presentation redesign passed lint, strict type checking, 12 Vitest tests, th
 ## 3 December 2026 IST — 2.1 logic and regression audit
 
 Audited the frozen beta candidate on `unfold-v2.1` using synthetic accounts, local production builds, and the disposable loopback database. The production beta and evaluator were inspected through read-only operations. See [defects, visual comparisons and verification](AUDIT_2_1.md) and [tester feedback traceability](BETA_FEEDBACK.md).
+
+## 3 December 2026 IST — Controlled stability release
+
+- Beta Production serves the audited source at `770d173a87f03566a63a44a49c2b306e67085ce8`, deployment `dpl_6NXueHLXkKbgDySTmKXtqDzfuKva`. Vercel's GitHub route returned HTTP 429 on two attempts. The source-upload fallback was built in the existing Production environment. All 149 deployed source files matched the approved Git tree by content digest. [Live beta](https://unfold-v2-beta.vercel.app)
+- The rollback reference is `unfold-v2-beta-pre-audit-20261203` at `bb544c67f0de29ff2dd85758163d7d21a88f817b`, deployment `dpl_Bm9oAqGTyRV239Rxba9J7GiwJ71f`. The evaluator production alias and `main` stayed on `da70bd416cafe877c92b25c84f4f623082c91746`. [Evaluator](https://unfold-azure-one.vercel.app/demo)
+- Both forward migrations were rehearsed on a disposable database and applied to the beta project. All 12 production fingerprints matched before migration, after migration and after fixture cleanup. Six accounts and profiles, one administrator, one match, 11 messages, six private media objects and six invitations remained intact. The private bucket and invitation gate stayed active.
+- The hosted public Chromium check passed at 360, 390, 768 and 1440 px, including installation and the public offline cache. Two independent hosted fixture sessions passed authentication and browser restart, authenticated logo navigation, profile and private-media persistence, discovery backfill, reciprocal interest and matching, scenario privacy, photo consent and withdrawal, message retry and reconnect, typing, and unread and notification ordering. The new profile appeared without manually refreshing in 17.5 seconds on the final run. Browser observations recorded no unexpected request failures. Vercel returned no warning, error or fatal log groups for the sampled deployment window.
+- Four synthetic accounts and four temporary invitations across both attempts were removed. The first run needed a test observer correction for Realtime protocol v2. The final run recorded account, message and typing events in Chromium. The release stayed live. Additional expenditure was ₹0.
+
+### Bounded production timing
+
+| Page | Before median TTFB / total | After median TTFB / total |
+| --- | ---: | ---: |
+| Public landing | 139 / 150 ms | 142 / 153 ms |
+| Login | 166 / 168 ms | 130 / 131 ms |
+| Manifest | 119 / 120 ms | 105 / 106 ms |
+
+Each public median used five requests after one warm-up per route from the same Cloud runner. Five warmed authenticated Chromium navigations measured 148 ms TTFB and 1,294 ms DOMContentLoaded for Home and 154 ms TTFB and 1,522 ms DOMContentLoaded for Profile. These are single-runner observations.
+
+[Remaining 2.1 backlog](UNFOLD_2_1_BACKLOG.md)
