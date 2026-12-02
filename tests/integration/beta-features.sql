@@ -39,76 +39,75 @@ begin
   if u_beta_auth_limit('recover',repeat('f',64)) then raise exception 'Rate limit missed'; end if;
 end $$;
 
-set local role authenticated;
-select set_config('request.jwt.claim.sub','17000000-0000-4000-8000-000000000001',true);
-do $$
-declare a uuid:='17000000-0000-4000-8000-000000000001'; b uuid:='17000000-0000-4000-8000-000000000002';
-  staff uuid:='17000000-0000-4000-8000-000000000003'; outsider uuid:='17000000-0000-4000-8000-000000000004';
-  match uuid; review bigint; decision bigint; appeal bigint;
+
+create function pg_temp.feature_assert(ok boolean,message text) returns void language plpgsql as $$
 begin
-  if (select array_agg(city) from beta_discovery_updates) is distinct from array['Delhi NCR'] then
-    raise exception 'Realtime city RLS leaked or withheld the wrong signal';
-  end if;
-  begin perform u_beta_trust_queue(); raise exception 'Member read the moderation queue';
-  exception when insufficient_privilege then null; end;
-  begin perform u_beta_push_claim(); raise exception 'Member claimed the push queue';
-  exception when insufficient_privilege then null; end;
-  begin perform u_beta_waitlist_add('synthetic@example.com'); raise exception 'Member wrote directly to the waitlist';
-  exception when insufficient_privilege then null; end;
-  raise notice 'member access and feedback';
-  perform u_beta_feedback('Journey',4,'Synthetic voluntary feedback.');
-  perform u_beta_discovery();
-  raise notice 'matched activity privacy';
-  perform u_decide(b,'interest');
-  perform set_config('request.jwt.claim.sub',b::text,true);
-  match:=(u_decide(a,'interest')->>'match_id')::uuid;
-  if match is null then raise exception 'No synthetic match'; end if;
-  if u_beta_activity(match,'this-or-that',1)<>jsonb_build_object('mine',1,'theirs',null) then raise exception 'First choice exposed'; end if;
-  perform set_config('request.jwt.claim.sub',a::text,true);
-  if u_beta_activity(match,'this-or-that')<>jsonb_build_object('mine',null,'theirs',null) then raise exception 'Unanswered choice exposed'; end if;
-  if u_beta_activity(match,'this-or-that',0)<>jsonb_build_object('mine',0,'theirs',1) then raise exception 'Mutual choices were not visible'; end if;
-  if u_beta_activity(match,'guess',7)<>jsonb_build_object('mine',7,'theirs',null) then raise exception 'Guess was not kept independent'; end if;
-  perform set_config('request.jwt.claim.sub',b::text,true);
-  if u_beta_activity(match,'guess',5)<>jsonb_build_object('mine',5,'theirs',7) then raise exception 'Mutual guesses were not visible'; end if;
-  begin perform u_beta_activity(match,'ideal-weekend',7); raise exception 'Guess encoding used for an ordinary card';
-  exception when invalid_parameter_value then null; end;
-  perform set_config('request.jwt.claim.sub',outsider::text,true);
-  begin perform u_beta_activity(match,'this-or-that'); raise exception 'Cross-match activity access';
-  exception when insufficient_privilege then null; end;
-
-  perform set_config('request.jwt.claim.sub',a::text,true);
-  raise notice 'moderation report and staff access';
-  perform u_report(b,'Harassment','Synthetic report',null);
-  perform set_config('request.jwt.claim.sub',staff::text,true);
-  perform set_config('request.jwt.claims',jsonb_build_object('sub',staff,'aal','aal1')::text,true);
-  begin perform u_beta_trust_queue(); raise exception 'AAL1 staff opened the queue';
-  exception when insufficient_privilege then null; end;
-  perform set_config('request.jwt.claims',jsonb_build_object('sub',staff,'aal','aal2')::text,true);
-  review:=(u_beta_trust_queue()->'reports'->0->>'id')::bigint;
-  if review is null or (u_beta_trust_queue()->'reports'->0) ? 'reporter' then raise exception 'Broken report scope'; end if;
-  raise notice 'moderation action and audit';
-  perform u_beta_trust_act(review,'assign','Assign a synthetic report');
-  perform u_beta_trust_act(review,'classify','Classify synthetic report','high');
-  perform u_beta_trust_act(review,'restrict','Synthetic report discovery action');
-  if jsonb_array_length(u_beta_trust_evidence(review)->'actions')<>3 then raise exception 'Missing audit actions'; end if;
-  if (u_beta_feedback_queue()->0) ? 'member' then raise exception 'Feedback exposes identity'; end if;
-
-  perform set_config('request.jwt.claim.sub',b::text,true);
-  perform set_config('request.jwt.claims',jsonb_build_object('sub',b,'aal','aal1')::text,true);
-  decision:=(u_beta_my_safety()->0->>'id')::bigint;
-  if decision is null or u_beta_my_safety()->0->>'action'<>'restrict' then raise exception 'Missing member decision'; end if;
-  raise notice 'member appeal and staff review';
-  perform u_beta_appeal(decision,'Consider this synthetic appeal.');
-  perform set_config('request.jwt.claim.sub',staff::text,true);
-  perform set_config('request.jwt.claims',jsonb_build_object('sub',staff,'aal','aal2')::text,true);
-  raise notice 'staff appeal verdict';
-  appeal:=(u_beta_trust_queue()->'appeals'->0->>'id')::bigint;
-  perform u_beta_review_appeal(appeal,true,'Synthetic approval after review');
-  perform set_config('request.jwt.claim.sub',b::text,true);
-  perform set_config('request.jwt.claims',jsonb_build_object('sub',b,'aal','aal1')::text,true);
-  if u_beta_my_safety()->1->>'appeal'<>'approved' then raise exception 'Appeal result not visible'; end if;
-  perform u_beta_push_preferences(array['message'],null,null,'Asia/Kolkata');
+  if ok is not true then raise exception 'Assertion failed: %',message; end if;
 end $$;
+create function pg_temp.feature_denied(query text,expected text default '42501') returns void language plpgsql as $$
+begin
+  execute query;
+  raise exception 'Expected denial: %',query;
+exception when others then
+  if sqlstate<>expected then raise; end if;
+end $$;
+\set member_a '17000000-0000-4000-8000-000000000001'
+\set member_b '17000000-0000-4000-8000-000000000002'
+\set staff '17000000-0000-4000-8000-000000000003'
+\set outsider '17000000-0000-4000-8000-000000000004'
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub',:'member_a',true);
+\echo City, queue and service privilege assertions
+select pg_temp.feature_assert((select array_agg(city) from beta_discovery_updates)=array['Delhi NCR'],'own city revision');
+select pg_temp.feature_denied('select u_beta_trust_queue()');
+select pg_temp.feature_denied('select u_beta_push_claim()');
+select pg_temp.feature_denied($q$select u_beta_waitlist_add('synthetic@example.com')$q$);
+select u_beta_feedback('Journey',4,'Synthetic voluntary feedback.');
+select u_beta_discovery();
+select u_decide(:'member_b','interest');
+select set_config('request.jwt.claim.sub',:'member_b',true);
+select u_decide(:'member_a','interest')->>'match_id' as match_id \gset
+
+\echo Mutual activity privacy assertions
+select pg_temp.feature_assert(u_beta_activity(:'match_id','this-or-that',1)=jsonb_build_object('mine',1,'theirs',null),'first choice remains private');
+select set_config('request.jwt.claim.sub',:'member_a',true);
+select pg_temp.feature_assert(u_beta_activity(:'match_id','this-or-that')=jsonb_build_object('mine',null,'theirs',null),'unanswered choice remains private');
+select pg_temp.feature_assert(u_beta_activity(:'match_id','this-or-that',0)=jsonb_build_object('mine',0,'theirs',1),'mutual choices appear');
+select pg_temp.feature_assert(u_beta_activity(:'match_id','guess',7)=jsonb_build_object('mine',7,'theirs',null),'first guess remains private');
+select set_config('request.jwt.claim.sub',:'member_b',true);
+select pg_temp.feature_assert(u_beta_activity(:'match_id','guess',5)=jsonb_build_object('mine',5,'theirs',7),'mutual guesses are visible');
+select pg_temp.feature_denied(format('select u_beta_activity(%L,%L,7)',:'match_id','ideal-weekend'),'22023');
+select set_config('request.jwt.claim.sub',:'outsider',true);
+select pg_temp.feature_denied(format('select u_beta_activity(%L,%L)',:'match_id','this-or-that'));
+
+\echo Staff and member appeal assertions
+select set_config('request.jwt.claim.sub',:'member_a',true);
+select u_report(:'member_b','Harassment','Synthetic report',null);
+select set_config('request.jwt.claim.sub',:'staff',true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',:'staff','aal','aal1')::text,true);
+select pg_temp.feature_denied('select u_beta_trust_queue()');
+select set_config('request.jwt.claims',jsonb_build_object('sub',:'staff','aal','aal2')::text,true);
+select (report->>'id')::bigint as report_id from jsonb_array_elements(u_beta_trust_queue()->'reports') report
+where report->>'notes'='Synthetic report' and not(report ? 'reporter') \gset
+select u_beta_trust_act(:report_id,'assign','Assign a synthetic report');
+select u_beta_trust_act(:report_id,'classify','Classify synthetic report','high');
+select u_beta_trust_act(:report_id,'restrict','Synthetic report discovery action');
+select pg_temp.feature_assert(jsonb_array_length(u_beta_trust_evidence(:report_id)->'actions')=3,'audit actions recorded');
+select pg_temp.feature_assert(not(u_beta_feedback_queue()->0 ? 'member'),'feedback queue omits member identity');
+
+select set_config('request.jwt.claim.sub',:'member_b',true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',:'member_b','aal','aal1')::text,true);
+select (item->>'id')::bigint as decision from jsonb_array_elements(u_beta_my_safety()) item where item->>'action'='restrict' \gset
+select u_beta_appeal(:decision,'Consider this synthetic appeal.');
+select set_config('request.jwt.claim.sub',:'staff',true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',:'staff','aal','aal2')::text,true);
+select (item->>'id')::bigint as appeal from jsonb_array_elements(u_beta_trust_queue()->'appeals') item where item->>'report_id'=:'report_id' \gset
+select u_beta_review_appeal(:appeal,true,'Synthetic approval after review');
+select set_config('request.jwt.claim.sub',:'member_b',true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',:'member_b','aal','aal1')::text,true);
+select pg_temp.feature_assert(u_beta_my_safety()->1->>'appeal'='approved','approved appeal is visible to the member');
+select u_beta_push_preferences(array['message'],null,null,'Asia/Kolkata');
 
 set local role service_role;
 do $$

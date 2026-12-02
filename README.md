@@ -16,6 +16,8 @@ Captured on the live deployment during the hosted Chromium run. Discovery uses f
 
 For the isolated invitation workflow, provider settings, test scope and deployment status, see the [private beta operations guide](docs/PRIVATE_BETA.md). The public demo link below belongs to the evaluator release.
 
+The [2.1 feature candidate](docs/UNFOLD_2_1_FEATURE_CANDIDATE.md) includes the synthetic verification record, measured timings and before-and-after screenshots.
+
 ## Run locally
 
 Use Node.js 24, npm, Docker and the PostgreSQL client for SQL tests.

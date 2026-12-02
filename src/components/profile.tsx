@@ -4,9 +4,10 @@ import {PhotoEditor} from './photo-editor'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect,useState,type FormEvent } from 'react'
+import { useEffect,useState,type ChangeEvent,type FormEvent } from 'react'
 import { LockKeyhole } from 'lucide-react'
 import { api,readResponse } from '@/lib/browser'
+import { betaEnabled } from '@/lib/beta'
 import type { Member } from '@/lib/model'
 import { availability,cities,communications,genders,intentions,interests,prompts,values } from '@/lib/options'
 import { profile,type ProfileInput } from '@/lib/schema'
@@ -45,6 +46,18 @@ export function Photo({person,match,version,nonce=0,alt,size=140,onReady}:{
 function PhotoPicker({member,hasPhoto,setHasPhoto}:{member:Member;hasPhoto:boolean;setHasPhoto:(value:boolean)=>void}) {
   const [nonce,setNonce]=useState(0)
   const {busy,notice,act}=useFeedback()
+  function upload(event:ChangeEvent<HTMLInputElement>) {
+    const file=event.target.files?.[0]
+    event.target.value=''
+    if (!file) return
+    void act(async()=>{
+      if (file.size>4*1024*1024) throw new Error('Choose a photo under 4 MB.')
+      const response=await fetch('/api/photo',{method:'POST',headers:{'Content-Type':file.type},body:file})
+      await readResponse(response)
+      setHasPhoto(true)
+      setNonce(old=>old+1)
+    },'Photo saved privately.')
+  }
   function remove() {
     void act(async()=>{
       const response=await fetch('/api/photo',{method:'DELETE'})
@@ -55,8 +68,11 @@ function PhotoPicker({member,hasPhoto,setHasPhoto}:{member:Member;hasPhoto:boole
   return <div className="photo-picker">
     {hasPhoto&&<Photo person={member.id} nonce={nonce} alt="Your private profile photo"/>}
     {member.is_demo?<p>Shared evaluator portraits are supplied with the demo.</p>:<>
-    <PhotoEditor endpoint="/api/photo" label="Private profile photo" button={hasPhoto?'Change photo':'Add photo'} onSaved={()=>{setHasPhoto(true);setNonce(old=>old+1)}}/>
-    <small>A photo is optional. Replacing it resets its sharing permission.</small>
+    {betaEnabled?<>
+      <PhotoEditor endpoint="/api/photo" label="Private profile photo" button={hasPhoto?'Change photo':'Add photo'} onSaved={()=>{setHasPhoto(true);setNonce(old=>old+1)}}/>
+      <small>A photo is optional. Replacing it resets its sharing permission.</small>
+    </>:
+    <label>Private profile photo<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={upload}/><small>Optional. Choose a still JPEG, PNG or WebP up to 4 MB. Replacing a photo resets its sharing permission.</small></label>}
     {hasPhoto&&<Button variant="outline" size="small" type="button" onClick={remove} disabled={busy}>Remove photo</Button>}</>}<Feedback notice={notice}/>
   </div>
 }
