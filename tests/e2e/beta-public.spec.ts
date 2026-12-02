@@ -7,7 +7,7 @@ test('deployed beta supports mobile navigation and an installable public shell',
   expect(baseURL).toBe(origin)
   await expect.poll(async()=>(await request.get('/')).text(),{
     intervals:[5000,8000,10000],timeout:120_000,
-  }).toContain('Complimentary during the private beta.')
+  }).toContain('>Join beta<')
   for(const width of [360,390,768,1440]) {
     await page.setViewportSize({width,height:width<500?844:1000})
     await page.goto('/')

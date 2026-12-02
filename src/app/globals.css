@@ -255,6 +255,8 @@ fieldset legend { margin-bottom:8px;font-weight:800;font-size:.92rem }
   .app-content { padding-top:22px }
 }
 @media(max-width:580px) {
+  .header-row { display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;padding-block:8px }
+  .header-actions { flex-wrap:wrap }
   .cards,.two-col,.pricing-grid { grid-template-columns:1fr }
   .hero-caption { bottom:12px;left:12px;max-width:calc(100% - 24px) }
   .panel { padding:17px }
