@@ -1,12 +1,21 @@
 import Link from 'next/link'
+import { evaluatorOnly } from '@/lib/evaluator'
 
 export function Legal({kind}:{kind:'privacy'|'terms'|'support'}) {
   const contact=process.env.SUPPORT_EMAIL
   if (kind==='support') return <article className="content-wrap legal-copy">
     <h1>Help and support.</h1>
     <p>For harassment, impersonation, suspected underage accounts, spam or other concerns, use Safety options on the relevant profile or conversation. You can also block a user immediately.</p>
-    <h2>Account and privacy help</h2><p><Link href="/forgot-password">Reset your password</Link> or visit <Link href="/settings">Settings</Link> to download your information, withdraw optional photo permissions or delete your account.</p>
-    {contact?<p>Email <a href={`mailto:${contact}`}>{contact}</a> for support and privacy requests.</p>:<p>The evaluator deployment needs a support address before it can accept public support requests.</p>}
+    {evaluatorOnly ? <>
+      <h2>Evaluator access</h2>
+      <p>Use <Link href="/demo">Evaluator demo</Link> to sign in as Aanya, Kabir or Meera. The shared accounts use fixed credentials. Open a separate browser profile or private window for the second member.</p>
+      <p>If the shared journey has already been used or blocked, ask the assignment candidate to restore it.</p>
+    </> : <>
+      <h2>Account and privacy help</h2>
+      <p><Link href="/forgot-password">Reset your password</Link> or visit <Link href="/settings">Settings</Link> to download your information, withdraw optional photo permissions or delete your account.</p>
+    </>}
+    {contact ? <p>Email <a href={`mailto:${contact}`}>{contact}</a> for support and privacy requests.</p> : !evaluatorOnly &&
+      <p>A public support address is currently unavailable.</p>}
   </article>
   if(kind==='terms') return <article className="content-wrap legal-copy">
     <span className="eyebrow">EVALUATION DRAFT</span><h1>Terms of service.</h1>

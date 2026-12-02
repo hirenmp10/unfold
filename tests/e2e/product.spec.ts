@@ -4,6 +4,10 @@ import {join} from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {demoAccounts,demoPassword} from '../../src/lib/options'
 
+const reportNote=process.env.GITHUB_RUN_ID
+  ? `Browser verification of message reporting (run ${process.env.GITHUB_RUN_ID}, attempt ${process.env.GITHUB_RUN_ATTEMPT}, ${process.env.E2E_EVALUATOR_ONLY==='true'?'evaluator':'standard'}).`
+  : 'Browser verification of message reporting.'
+
 async function signIn(page:Page,name:'Aanya'|'Kabir'|'Meera') {
   await page.goto('/demo')
   await page.getByRole('button',{name:`Continue as ${name}`}).click()
@@ -242,7 +246,7 @@ test('two sessions complete the guided journey and enforce private media and blo
   expect(history.filter(item=>item.body===message)).toHaveLength(1)
   await b.getByRole('button',{name:'Report message'}).click()
   await b.getByRole('combobox',{name:'Concern'}).selectOption('Other')
-  await b.getByLabel('Details (optional)').fill('Browser verification of message reporting.')
+  await b.getByLabel('Details (optional)').fill(reportNote)
   await b.getByRole('button',{name:'Send report'}).click()
   await expect(b.getByText('Report sent to the moderation queue.')).toBeVisible()
 
@@ -274,7 +278,7 @@ test('simulated pricing persists and moderator access is scoped',{tag:'@evaluato
   const ticket=page.getByRole('article').filter({hasText:'Spam · Nikhil'})
   await expect(ticket).toBeVisible()
   if (process.env.E2E_EVALUATOR_ONLY==='true') {
-    await expect(page.getByText('Browser verification of message reporting.').first()).toBeVisible()
+    await expect(page.getByText(reportNote,{exact:true}).first()).toBeVisible()
     return
   }
   if (await ticket.getByText('resolved',{exact:true}).isVisible()) {
@@ -337,4 +341,9 @@ test('evaluator-only landing and registration boundary',{tag:'@evaluator'},async
   await expect(page).toHaveURL(/\/demo$/)
   const result=await rpc(page,'register',{email:'disabled-registration@example.com',password:'DemoTestOnly15!',birth_date:'1997-02-01',adult:true,privacy:true})
   expect(result.status()).toBe(403)
+  await page.getByRole('link',{name:'Support',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'Evaluator access'})).toBeVisible()
+  await expect(page.getByRole('link',{name:'Reset your password'})).toHaveCount(0)
+  await page.getByRole('main').getByRole('link',{name:'Evaluator demo'}).click()
+  await expect(page.getByRole('heading',{name:'Try UNFOLD together.'})).toBeVisible()
 })
