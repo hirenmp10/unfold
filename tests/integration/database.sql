@@ -58,14 +58,17 @@ select pg_temp.denied('select * from public.profiles','raw profile read');
 select pg_temp.denied('select * from public.preferences','raw preferences read');
 select pg_temp.denied('select * from public.journey_participants','raw answer read');
 select pg_temp.denied('select public.u_admin()','moderation route');
--- The Supabase CI image crashes when this revoked function is invoked via
--- dynamic PL/pgSQL. Check its effective privileges and exercise the service
--- call later in this transaction.
+-- The Supabase CI image crashes when these revoked functions are invoked via
+-- dynamic PL/pgSQL. Check effective privileges and exercise the authorized
+-- operations later in this transaction.
 select pg_temp.assert(not has_function_privilege(current_user,'public.u_prepare_delete(uuid)','EXECUTE')
   and not has_function_privilege('anon','public.u_prepare_delete(uuid)','EXECUTE')
   and has_function_privilege('service_role','public.u_prepare_delete(uuid)','EXECUTE'),
   'deletion preparation requires the server');
-select pg_temp.denied($q$select public.u_set_media('10000000-0000-4000-8000-000000000001',gen_random_uuid())$q$,'media pointer write');
+select pg_temp.assert(not has_function_privilege(current_user,'public.u_set_media(uuid,uuid)','EXECUTE')
+  and not has_function_privilege('anon','public.u_set_media(uuid,uuid)','EXECUTE')
+  and has_function_privilege('service_role','public.u_set_media(uuid,uuid)','EXECUTE'),
+  'media pointer write requires the server');
 select pg_temp.assert((public.u_me()->>'id')='10000000-0000-4000-8000-000000000001','owner profile projection');
 select pg_temp.assert(jsonb_array_length(public.u_discover())=1,'city and cohort eligibility');
 select pg_temp.assert((public.u_discover()->0->>'id')='10000000-0000-4000-8000-000000000002','correct eligible candidate');
