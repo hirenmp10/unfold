@@ -49,3 +49,25 @@ jobs:
         with:
           name: beta-screenshots
           path: beta-screenshots/*.png
+
+  hosted-public:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      E2E_BASE_URL: https://unfold-v2-beta.vercel.app
+      E2E_BETA_PUBLIC: "true"
+      E2E_BETA_PUBLIC_SCREENSHOTS: beta-screenshots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e -- beta-public.spec.ts
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: beta-hosted-mobile
+          path: beta-screenshots/registration-mobile.png
