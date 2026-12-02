@@ -29,6 +29,10 @@ jobs:
           echo "E2E_MAILPIT_URL=${MAILPIT_URL:-${INBUCKET_URL:-http://localhost:54324}}" >> "$GITHUB_ENV"
       - run: npm run check
       - run: npm run test:db
+        id: database_tests
+      - name: Show disposable Postgres diagnostics
+        if: failure() && steps.database_tests.conclusion == 'failure'
+        run: docker logs --tail 120 supabase_db_unfold
       - run: npm run test:concurrency
       - run: npm run seed:demo
       - run: npx playwright install --with-deps chromium

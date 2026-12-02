@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useState,type FormEvent } from 'react'
-import { KeyRound, Leaf } from 'lucide-react'
+import { ArrowRight, KeyRound, Leaf } from 'lucide-react'
 import { api } from '@/lib/browser'
 import { demoAccounts,demoPassword } from '@/lib/options'
 import { registration } from '@/lib/schema'
@@ -69,15 +69,40 @@ export function AuthForm({mode,demo,ready,expired,resetDone}:{mode:AuthMode;demo
 
 export function DemoAccess({ready}:{ready:boolean}) {
   const {busy,notice,act}=useFeedback()
+  const [selected,setSelected]=useState('')
+  const descriptions=[
+    'Start here. Discover Kabir and respond to his interest.',
+    'Open in a separate browser profile to play the other side.',
+    'Review fictional reports in the moderation queue.',
+  ]
   function signIn(email:string) {
-    void act(async()=>{await api('login',{email,password:demoPassword});window.location.replace(email===demoAccounts[2].email?'/admin':'/home')})
+    setSelected(email)
+    void act(async()=>{
+      await api('login',{email,password:demoPassword})
+      window.location.replace(email===demoAccounts[2].email?'/admin':'/home')
+    })
   }
   return <div className="content-wrap demo-page">
     <span className="eyebrow">EVALUATOR ACCESS</span><h1>Try UNFOLD together.</h1>
-    <p className="page-intro">Open a private browser window for the second member. The starting profiles and portraits are fictional. These accounts are shared, so use fictional information in messages and reports.</p>
-    {!ready&&<Feedback notice={{text:'Set up Supabase and seed the evaluator accounts to use this demo.',error:true}}/>}
-    <div className="demo-grid">{demoAccounts.map(account=><article className="panel" key={account.email}><span className="eyebrow">{account.role}</span><h2>{account.label}</h2><p className="account-email">{account.email}</p><Button variant="outline" disabled={busy||!ready} onClick={()=>signIn(account.email)}>Continue as {account.label}</Button></article>)}</div>
-    <p>Shared demo password <code>{demoPassword}</code></p><Feedback notice={notice}/>
+    <p className="page-intro">Follow one connection from a compatible introduction to a private conversation. Open a separate browser profile or a private window to play both sides.</p>
+    {!ready&&<Feedback notice={{text:'Demo sign-in is temporarily unavailable. You can still read the walkthrough below.',error:true}}/>}
+    <Feedback notice={notice}/>
+    {busy&&<p className="demo-status" role="status">Signing in as {demoAccounts.find(account=>account.email===selected)?.label}…</p>}
+    <div className="demo-grid">{demoAccounts.map((account,index)=>
+      <article className="panel demo-account" key={account.email}>
+        <h2>{account.label}</h2>
+        <p>{descriptions[index]}</p>
+        <Button variant={index===0?'primary':'outline'} disabled={busy||!ready} onClick={()=>signIn(account.email)}>
+          Continue as {account.label}<ArrowRight size={16} aria-hidden="true"/>
+        </Button>
+      </article>
+    )}</div>
+    <p>These shared accounts and portraits are fictional. Use fictional information in messages and reports.</p>
+    <details className="demo-credentials">
+      <summary>Manual sign-in credentials</summary>
+      <ul>{demoAccounts.map(account=><li key={account.email}>{account.label} <code>{account.email}</code></li>)}</ul>
+      <p>Shared password <code>{demoPassword}</code></p>
+    </details>
     <section className="panel demo-instructions"><h2>Suggested walkthrough</h2><ol>
       <li>Sign in as Aanya. Open Discover, expand Kabir’s compatibility explanation, and select <strong>Interested</strong>. Kabir has already sent interest. You can also find him under Incoming interest in Connections.</li>
       <li>Sign in as Kabir in a private window. Open Aanya’s journey from Connections. In both sessions, answer the icebreaker and then the scenario.</li>
