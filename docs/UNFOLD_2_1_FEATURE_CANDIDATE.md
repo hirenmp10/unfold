@@ -13,7 +13,7 @@ The candidate is on `unfold-v2.1-features`. Production continues to serve stabil
 | Profile | Private portrait and gallery editing includes crop, zoom, rotation, preview, compression, upload progress, retry and removal. Private bio has explicit Add, Edit, Save, Cancel and Remove states. Chromium exercised upload interruption and retry, reload, owner-only media, and blocked access after portrait replacement. | Physical mobile photo workflows are pending. The editor accepts JPEG, PNG and WebP. |
 | UI | More compact mobile navigation, settings shortcuts, monochrome theme, responsive grids, motion and transitions, fewer evaluator references in beta, and private photo and chat recovery. Verified 40 route and viewport combinations with zero horizontal overflow. | A second round of usability feedback and physical-device verification remain open. |
 | Trust and Safety | Filtered report queues, assessment severity, assignment, scoped report evidence, reasoned warnings, discovery restrictions, suspension and restoration, protected decision history and appeals. The Centre and feedback queue require Supabase AAL2. Verified member denial, staff AAL1 denial to the new queue, real TOTP enrollment, a restriction and an approved appeal. | Legacy tools can be migrated to AAL2 after administrators enroll. Temporary expiry, separate permanent-ban policies, organization-level roles, automated image review and aggregate reporting are outside this candidate. |
-| Registration | The existing invitation gate and recovery are preserved. Candidate includes invite-only, waitlist and public-email configuration, independently closed database launch policy, short-lived single-use email-bound tickets, CAPTCHA validation, rate limits, optional Google sign-in for admitted identities, branded Auth templates and separate TLS SMTP invitations. SQL verified the closed default, ticket consumption and blocking unconfirmed access. | Live email and recovery, Google, CAPTCHA and waitlist delivery need authorized provider setup. Google is an optional sign-in path for existing admitted members. Public registration needs explicit approval and verified operational readiness. |
+| Registration | The existing invitation gate and recovery are preserved. Candidate includes invite-only, waitlist and public-email configuration, independently closed database launch policy, short-lived single-use email-bound tickets, CAPTCHA validation, rate limits, optional Google sign-in for admitted identities, branded Auth templates and separate TLS SMTP invitations. SQL verified the closed default, ticket consumption and blocking unconfirmed access. A real local Mailpit recovery email completed a synthetic password reset. | Live email and recovery, Google, CAPTCHA and waitlist delivery need authorized provider setup. Google is an optional sign-in path for existing admitted members. Public registration needs explicit approval and verified operational readiness. |
 | Voluntary feedback | Member Settings intake with category, rating and text, daily limit, and an AAL2 staff queue. Browser and SQL verified submission, member denial and staff access without identity in the queue response. | Screenshot attachments and outbound follow-up are open. |
 | Reliability and preservation | City-scoped Realtime hints carry no member ID or profile content. A final browser state flow measured under one second to show an eligible synthetic profile. The dry run matched 12 fingerprints from the pre-feature snapshot across accounts, profiles, preferences, matches, messages, portraits, gallery, private objects, invitations, administrators, journeys and bios. The new profile column used its default in the comparison. | Candidate production behavior and load at real beta concurrency remain unmeasured. |
 
@@ -35,11 +35,13 @@ Five timed loads followed one warm-up per route. The table gives medians in mill
 
 | Route | Stability TTFB / DOMContentLoaded | Candidate TTFB / DOMContentLoaded |
 | --- | ---: | ---: |
-| Home | 62 / 155 | 61 / 160 |
-| Discover | 58 / 148 | 61 / 153 |
-| Profile | 65 / 153 | 56 / 142 |
+| Home | 68 / 164 | 61 / 157 |
+| Discover | 59 / 149 | 54 / 141 |
+| Profile | 61 / 161 | 58 / 133 |
 
-On the live stability deployment, five read-only requests per route returned HTTP 200. Median TTFB / total was 211 / 214 ms for Login, 160 / 161 ms for Register, 85 / 85 ms for the manifest, and 106 / 106 ms for the worker. The earlier hosted new-member result was 17.5 seconds. The candidate's local two-session timing was 842 ms. Different environments prevent a production improvement estimate from those two numbers.
+The Chromium walkthrough covered an aborted photo upload and read, short offline periods, reconnection, and recovery. Offline and upload tests used synthetic accounts.
+
+On the live stability deployment, five read-only requests per route returned HTTP 200. Median TTFB / total was 211 / 214 ms for Login, 160 / 161 ms for Register, 85 / 85 ms for the manifest, and 106 / 106 ms for the worker. The earlier hosted new-member result was 17.5 seconds. Final local two-session observations ranged from 347 to 813 ms. Different environments prevent a production improvement estimate from those two numbers.
 
 ## Release boundaries
 

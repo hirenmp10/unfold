@@ -61,8 +61,11 @@ select set_config('request.jwt.claim.sub',:'member_a',true);
 \echo City, queue and service privilege assertions
 select pg_temp.feature_assert((select array_agg(city) from beta_discovery_updates)=array['Delhi NCR'],'own city revision');
 select pg_temp.feature_denied('select u_beta_trust_queue()');
-select pg_temp.feature_denied('select u_beta_push_claim()');
-select pg_temp.feature_denied($q$select u_beta_waitlist_add('synthetic@example.com')$q$);
+-- Supabase's Postgres image crashed inside nested EXECUTE on a revoked RPC.
+-- Verify the database ACL directly and exercise the allowed queue call below.
+select pg_temp.feature_assert(not has_function_privilege(current_user,'public.u_beta_push_claim()','EXECUTE'),'member cannot claim a push job');
+select pg_temp.feature_assert(not has_function_privilege(current_user,'public.u_beta_waitlist_add(text)','EXECUTE'),'member cannot write directly to waitlist');
+select pg_temp.feature_assert(not has_function_privilege('anon','public.u_beta_signup_ticket(text,text)','EXECUTE'),'anonymous role cannot issue a registration ticket');
 select u_beta_feedback('Journey',4,'Synthetic voluntary feedback.');
 select u_beta_discovery();
 select u_decide(:'member_b','interest');
