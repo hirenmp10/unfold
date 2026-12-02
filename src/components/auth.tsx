@@ -1,15 +1,17 @@
 'use client'
 import Link from 'next/link'
 import { useState,type FormEvent } from 'react'
-import { ArrowRight, KeyRound, Leaf } from 'lucide-react'
+import { ArrowRight, Heart, HeartHandshake, KeyRound, Leaf, LoaderCircle, ShieldCheck } from 'lucide-react'
 import { api } from '@/lib/browser'
 import { demoAccounts,demoPassword } from '@/lib/options'
 import { registration } from '@/lib/schema'
 import { evaluatorOnly } from '@/lib/evaluator'
 import { Button } from './ui/button'
 import { Feedback,useFeedback } from './feedback'
+import { Bloom } from './bloom'
 
 export type AuthMode='login'|'register'|'forgot-password'|'reset-password'
+const accountIcons=[Heart,HeartHandshake,ShieldCheck] as const
 const copies={
   login:['Welcome back.','Good to see you again. Sign in to pick up where you left off.','Log in'],
   register:['A little more depth.','Create your account to start meeting people at your own pace.','Create account'],
@@ -47,6 +49,7 @@ export function AuthForm({mode,demo,ready,expired,resetDone}:{mode:AuthMode;demo
   }
 
   return <section className="auth-card panel">
+    <Bloom className="auth-bloom"/>
     <span className="feature-icon">{mode.includes('password')?<KeyRound size={22}/>:<Leaf size={22}/>}</span>
     <h1>{title}</h1><p>{body}</p>
     {!ready&&<Feedback notice={{text:'Account access will be available once Supabase is configured.',error:true}}/>}
@@ -61,7 +64,7 @@ export function AuthForm({mode,demo,ready,expired,resetDone}:{mode:AuthMode;demo
         <label className="check-label"><input name="privacy" type="checkbox" required/><span>I agree to the <Link href="/terms">Terms</Link> and have read the <Link href="/privacy">Privacy Notice</Link>.</span></label>
       </>}
       {mode==='login'&&!evaluatorOnly&&<Link className="text-link" href="/forgot-password">Forgot password?</Link>}
-      <Feedback notice={notice}/><Button type="submit" disabled={busy||!ready}>{busy?'Please wait…':action}</Button>
+      <Feedback notice={notice}/><Button type="submit" disabled={busy||!ready}>{busy&&<LoaderCircle className="loading-icon" size={16} aria-hidden="true"/>}{busy?'Please wait…':action}</Button>
     </form>}
     <div className="auth-links">{mode==='login'?!evaluatorOnly&&<span>New to UNFOLD? <Link href="/register">Create an account</Link></span>:<Link href="/login">Back to log in</Link>}{demo&&<Link href="/demo">Evaluator demo</Link>}</div>
   </section>
@@ -83,20 +86,22 @@ export function DemoAccess({ready}:{ready:boolean}) {
     })
   }
   return <div className="content-wrap demo-page">
-    <span className="eyebrow">EVALUATOR ACCESS</span><h1>Try UNFOLD together.</h1>
+    <div className="demo-heading"><Bloom className="demo-bloom"/><span className="eyebrow">EVALUATOR ACCESS</span><h1>Try UNFOLD together.</h1></div>
     <p className="page-intro">Follow one connection from a compatible introduction to a private conversation. Open a separate browser profile or a private window to play both sides.</p>
     {!ready&&<Feedback notice={{text:'Demo sign-in is temporarily unavailable. You can still read the walkthrough below.',error:true}}/>}
     <Feedback notice={notice}/>
     {busy&&<p className="demo-status" role="status">Signing in as {demoAccounts.find(account=>account.email===selected)?.label}…</p>}
-    <div className="demo-grid">{demoAccounts.map((account,index)=>
-      <article className="panel demo-account" key={account.email}>
+    <div className="demo-grid">{demoAccounts.map((account,index)=>{
+      const Icon=accountIcons[index]
+      return <article className="panel demo-account" key={account.email}>
+        <span className="feature-icon"><Icon size={24} aria-hidden="true"/></span>
         <h2>{account.label}</h2>
         <p>{descriptions[index]}</p>
         <Button variant={index===0?'primary':'outline'} disabled={busy||!ready} onClick={()=>signIn(account.email)}>
-          Continue as {account.label}<ArrowRight size={16} aria-hidden="true"/>
+          Continue as {account.label}{busy&&selected===account.email?<LoaderCircle className="loading-icon" size={16} aria-hidden="true"/>:<ArrowRight size={16} aria-hidden="true"/>}
         </Button>
       </article>
-    )}</div>
+    })}</div>
     <p>These shared accounts and portraits are fictional. Use fictional information in messages and reports.</p>
     <details className="demo-credentials">
       <summary>Manual sign-in credentials</summary>

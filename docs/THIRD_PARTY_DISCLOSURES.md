@@ -2,7 +2,7 @@
 
 The Next.js, React, Tailwind CSS, Radix Slot, shadcn Button pattern, Lucide, Motion, Zod, Supabase client, Sharp, node-postgres, Vitest, React Testing Library and Playwright ecosystems are public third-party dependencies. The exact installed versions are recorded in `package-lock.json`. See distributed dependency licenses for redistribution terms.
 
-The app uses locally bundled Manrope and Fraunces font packages under the SIL Open Font License. Runtime photos use private originals supplied by members. The landing image was generated for UNFOLD and illustrates fictional people. The seed script draws and rasterizes original fictional avatars using Sharp. No profiles or photos were sourced from hiring records or from real daters.
+The app uses locally bundled Manrope and Fraunces font packages under the SIL Open Font License. Runtime photos use private originals supplied by members. The landing image was generated for UNFOLD and illustrates fictional people. The seed script draws and rasterizes original fictional avatars using Sharp. No profiles or photos were sourced from hiring records or from real daters. The redesign adds an original petal motif drawn as inline SVG and CSS decoration, without adding asset libraries or dependencies.
 
 AI assistance was used to generate and refine code, images, documentation, tests and product hypotheses. This disclosure attributes assistance without asserting independent candidate implementation. The candidate should review key decisions and be able to operate, modify and explain the application.
 

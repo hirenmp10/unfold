@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback,useEffect,useRef,useState,type FormEvent } from 'react'
-import { LockKeyhole, MessageCircle, RefreshCw } from 'lucide-react'
+import { Check, Heart, LockKeyhole, MessageCircle, RefreshCw, Sparkles } from 'lucide-react'
 import { motion,useReducedMotion } from 'motion/react'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { api,ApiError,realtimeClient } from '@/lib/browser'
@@ -13,6 +13,7 @@ import { Feedback,useFeedback } from './feedback'
 import { Photo } from './profile'
 import { PageHeading } from './shell'
 import { Button } from './ui/button'
+import { Bloom } from './bloom'
 
 const isUnavailable=(error:unknown)=>error instanceof ApiError && (error.status===403||error.status===401)
 
@@ -83,9 +84,13 @@ export function JourneyView({initial}:{initial:Journey}) {
   const name=journey.other.name
   const iceDone=Boolean(journey.my_icebreaker&&journey.their_icebreaker)
   const scenarioDone=Boolean(journey.my_answer&&journey.their_answer)
-  return <div className="section-stack form-width">
-    <PageHeading title={`Get to know ${name}.`}>You both expressed interest. Take the guided route or agree to open a regular conversation.</PageHeading>
-    <ol className="journey-progress" aria-label="Journey progress">{[['Connected',true],['Icebreaker',iceDone],['Scenario',scenarioDone],['Chat',journey.chat]].map(([step,done])=><li key={String(step)} data-done={done}>{step}</li>)}</ol>
+  const photosVisible=journey.photos&&!refreshFailed
+  return <div className="section-stack form-width journey-layout">
+    <div className="journey-heading">
+      <div className="match-motif" aria-hidden="true"><Heart size={27}/><Sparkles size={16}/><Sparkles size={12}/></div>
+      <PageHeading title={`Get to know ${name}.`}>You both expressed interest. Take the guided route or agree to open a regular conversation.</PageHeading>
+    </div>
+    <ol className="journey-progress" aria-label="Journey progress">{[['Connected',true],['Icebreaker',iceDone],['Scenario',scenarioDone],['Chat',journey.chat]].map(([step,done])=><li key={String(step)} data-done={done}><span aria-hidden="true">{done?<Check size={13}/>:<span/>}</span>{step}{done&&<span className="sr-only"> complete</span>}</li>)}</ol>
     <div className="row-actions"><Button type="button" size="small" variant="outline" disabled={busy} onClick={()=>void act(refresh)}><RefreshCw size={15}/> Refresh journey</Button><Link href="/connections" className="text-link">All connections</Link></div>
     <Feedback notice={notice}/>
     {refreshFailed&&<p role="status">Journey status could not refresh. Shared photos are hidden while access is checked.</p>}
@@ -100,11 +105,15 @@ export function JourneyView({initial}:{initial:Journey}) {
       {scenarioDone?<><AnswerPair mine={journey.my_answer!} theirs={journey.their_answer!} name={name}/><p className="mt-3">{journey.my_answer===journey.their_answer?'You chose the same option. Ask each other what made it feel right.':'You chose different options. Ask each other what you like about your choice.'}</p></>:
         journey.my_answer?<p className="inline-status">Answer saved. {name}’s response will appear once they submit.</p>:
         <form className="form-stack" onSubmit={event=>{event.preventDefault();progress('scenario',String(new FormData(event.currentTarget).get('scenario')),'Scenario answer saved.')}}>
-          <fieldset><legend>What would you choose?</legend><div className="option-grid">{journey.options.map(option=><label key={option}><input type="radio" name="scenario" required value={option}/>{option}</label>)}</div></fieldset>
+          <fieldset><legend>What would you choose?</legend><div className="option-grid scenario-options">{journey.options.map(option=><label key={option}><input type="radio" name="scenario" required value={option}/>{option}</label>)}</div></fieldset>
           <Button type="submit" disabled={busy}>Submit scenario</Button>
         </form>}</>}
     </section>
-    <section className="panel"><h2>Photo sharing</h2><p><LockKeyhole size={16} className="inline"/> Both people decide separately. You can chat with photos hidden.</p>
+    <section className="panel photo-sharing">
+      <div className="photo-heading">
+        <span className="photo-lock" aria-hidden="true"><Bloom/><LockKeyhole size={21}/></span>
+        <div><h2>Photo sharing</h2><p>Both people decide separately. You can chat with photos hidden.</p></div>
+      </div>
       {scenarioDone&&<div className="form-stack">
         {!journey.photo_enabled?<p>Photo participation is disabled. <Link className="text-link" href="/settings">Manage privacy settings</Link>.</p>:
           !journey.has_photo?<p><Link className="text-link" href="/profile">Upload a photo</Link> if you’d like the option to share it.</p>:
@@ -123,7 +132,10 @@ export function JourneyView({initial}:{initial:Journey}) {
         {journey.my_photo===false&&<p>You chose to keep photos private.</p>}
       </div>}
       {!scenarioDone&&<p>Photo sharing becomes available after both people answer the shared scenario.</p>}
-      {journey.photos&&!refreshFailed&&<div className="journey-photos"><Photo person={journey.me} match={journey.id} alt="Your shared photo"/><Photo person={journey.other.id} match={journey.id} alt={`${name}’s shared photo`}/></div>}
+      {photosVisible&&<>
+        <p className="inline-status photo-agreement"><Check size={16} aria-hidden="true"/> Both people agreed to reveal.</p>
+        <div className="journey-photos"><figure><Photo person={journey.me} match={journey.id} alt="Your shared photo"/><figcaption>You</figcaption></figure><figure><Photo person={journey.other.id} match={journey.id} alt={`${name}’s shared photo`}/><figcaption>{name}</figcaption></figure></div>
+      </>}
     </section>
     {journey.chat?<Chat match={journey.id} me={journey.me} other={journey.other.id} name={name}/>:<section className="panel"><h2>Continue to chat</h2><p>After the shared scenario, chat is available automatically. You can also both choose to skip the activities and open chat now.</p>
       <div className="row-actions mt-3">{journey.skipped?<>
@@ -241,17 +253,17 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
     })
   }
 
-  return <section className="panel" aria-label={`Chat with ${name}`}><h2>Conversation with {name}</h2>
+  return <section className="panel chat-panel" aria-label={`Chat with ${name}`}><header className="chat-heading"><Avatar name={name}/><h2>Conversation with {name}</h2></header>
     {unavailable?<p>Conversation unavailable.</p>:<>
       {older&&messages.length>0&&<Button type="button" size="small" variant="ghost" disabled={busy} onClick={olderMessages}>Load older messages</Button>}
       {refreshProblem&&<p role="status">Messages could not refresh. Retrying shortly.</p>}
       <div ref={history} className="chat-scroll" role="log" aria-label="Message history" aria-busy={initial&&!refreshProblem}>
         {initial?(refreshProblem?
           <Button type="button" size="small" variant="outline" disabled={busy} onClick={()=>void act(refresh)}>Retry loading messages</Button>:
-          <div className="skeleton"/>):messages.length===0?<p>Start with a message about something you have in common.</p>:messages.map(message=><div className={message.sender===me?'message mine':'message'} key={message.id}><p>{message.body}</p><small><time dateTime={message.created_at}>{new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata'}).format(new Date(message.created_at))}</time>{message.sender===other&&<button type="button" onClick={()=>setReported(message.id)}>Report message</button>}</small></div>)}
+          <div className="chat-skeleton" aria-hidden="true"><div className="skeleton"/><div className="skeleton"/></div>):messages.length===0?<p className="chat-empty">Start with a message about something you have in common.</p>:messages.map(message=><div className={message.sender===me?'message mine':'message'} data-latest={message.id===latest} key={message.id}><p>{message.body}</p><small><time dateTime={message.created_at}>{new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata'}).format(new Date(message.created_at))}</time>{message.sender===other&&<button type="button" onClick={()=>setReported(message.id)}>Report message</button>}</small></div>)}
       </div>
       {reported&&<div><SafetyActions key={reported} message={reported} target={other}/><Button size="small" type="button" variant="ghost" onClick={()=>setReported(undefined)}>Close message report</Button></div>}
-      <form className="form-stack" onSubmit={send}><label>Message<textarea disabled={busy} value={draft} onChange={event=>setDraft(event.target.value)} maxLength={1500} required/></label><Button type="submit" disabled={initial||busy||!draft.trim()}>Send message</Button></form>
+      <form className="form-stack chat-composer" onSubmit={send}><label>Message<textarea disabled={busy} value={draft} onChange={event=>setDraft(event.target.value)} maxLength={1500} required/></label><Button type="submit" disabled={initial||busy||!draft.trim()}>Send message</Button></form>
     </>}
     <Feedback notice={notice}/>
   </section>
@@ -266,7 +278,7 @@ export function MessageList({connections,me,selected}:{connections:Connection[];
     void act(async()=>{await api('progress',{p_match:match,p_step:'end'});router.replace('/connections')})
   }
   return <div className="section-stack"><PageHeading title="Your messages.">Conversations open after the shared scenario or when you both choose to skip to chat.</PageHeading><Feedback notice={notice}/>
-    {active?<><nav className="pills" aria-label="Conversations">{chats.map(match=><Button asChild size="small" key={match.id} variant={match.id===active.id?'primary':'outline'}><Link href={`/messages?match=${match.id}`} aria-current={match.id===active.id?'page':undefined}>{match.name}{match.unread>0?` · ${match.unread} unread`:''}</Link></Button>)}</nav>
+    {active?<><nav className="conversation-tabs" aria-label="Conversations">{chats.map(match=><Button asChild size="small" key={match.id} variant={match.id===active.id?'primary':'outline'}><Link href={`/messages?match=${match.id}`} aria-current={match.id===active.id?'page':undefined}><Avatar name={match.name}/>{match.name}{match.unread>0?` · ${match.unread} unread`:''}</Link></Button>)}</nav>
     <div className="identity"><Avatar name={active.name}/><Link className="text-link" href={`/journey/${active.id}`}>View journey with {active.name}</Link></div>
     <Chat key={active.id} match={active.id} me={me} other={active.other_id} name={active.name}/><SafetyActions key={`safety-${active.id}`} target={active.other_id} onBlocked={()=>router.replace('/connections')} onEnd={()=>end(active.id)}/></>:
     <Empty title={selected?'This conversation is unavailable':'No open conversations'} href={selected?'/messages':'/connections'} label={selected?'See messages':'See your connections'}/>}

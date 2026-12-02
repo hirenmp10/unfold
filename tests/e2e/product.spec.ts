@@ -143,6 +143,12 @@ test('two sessions complete the guided journey and enforce private media and blo
   await expect(a).toHaveURL(/\/journey\//)
   const journeyPath=new URL(a.url()).pathname
   const id=journeyPath.split('/').at(-1)
+  if (process.env.E2E_SCREENSHOT_DIR) {
+    for (const width of [360,390,768,1440]) {
+      await a.setViewportSize({width,height:width<500?844:1000})
+      await a.screenshot({path:join(process.env.E2E_SCREENSHOT_DIR,`journey-${width}.png`),animations:'disabled'})
+    }
+  }
   await b.goto(journeyPath)
 
   const bIdentity=await rpc(b,'me')
@@ -178,6 +184,12 @@ test('two sessions complete the guided journey and enforce private media and blo
   await expect(b.getByAltText('Aanya’s shared photo')).toBeVisible()
   await a.getByRole('button',{name:'Refresh journey'}).click()
   await expect(a.getByAltText('Kabir’s shared photo')).toBeVisible()
+  if (process.env.E2E_SCREENSHOT_DIR) {
+    const photoPanel=a.locator('.photo-sharing')
+    await a.getByAltText('Kabir’s shared photo').evaluate(photo=>(photo as HTMLImageElement).decode())
+    await a.getByAltText('Your shared photo').evaluate(photo=>(photo as HTMLImageElement).decode())
+    await photoPanel.screenshot({path:join(process.env.E2E_SCREENSHOT_DIR,'photo-reveal.png'),animations:'disabled'})
+  }
   const revealed=await a.request.get(`/api/photo/${bId}?match=${id}`)
   expect(revealed.status()).toBe(200)
   expect(revealed.headers()['cache-control']).toContain('no-store')
@@ -346,4 +358,39 @@ test('evaluator-only landing and registration boundary',{tag:'@evaluator'},async
   await expect(page.getByRole('link',{name:'Reset your password'})).toHaveCount(0)
   await page.getByRole('main').getByRole('link',{name:'Evaluator demo'}).click()
   await expect(page.getByRole('heading',{name:'Try UNFOLD together.'})).toBeVisible()
+})
+
+test('reviews the responsive evaluator surfaces and keyboard access',{tag:'@evaluator'},async({page})=>{
+  test.setTimeout(150_000)
+  const capture=process.env.E2E_SCREENSHOT_DIR
+
+  async function inspect(path:string,label:string) {
+    const response=await page.goto(path)
+    expect(response?.ok(),path).toBe(true)
+    await expect(page.locator('main h1')).toBeVisible()
+    for (const width of [360,390,768,1440]) {
+      await page.setViewportSize({width,height:width<500?844:1000})
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth),`${path} at ${width}px`).toBeLessThanOrEqual(width)
+      if (capture) {
+        await page.evaluate(()=>document.fonts.ready)
+        await page.screenshot({path:join(capture,`${label}-${width}.png`),animations:'disabled'})
+      }
+    }
+  }
+
+  await inspect('/','public')
+  const feature=page.locator('summary').filter({hasText:'Start with something real'})
+  await feature.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Each answer stays private until both people respond.')).toBeVisible()
+  await inspect('/login','login')
+  await inspect('/demo','evaluator')
+  await signIn(page,'Aanya')
+  for (const [path,label] of [
+    ['/home','home'],['/discover','discover'],['/connections','connections'],['/messages','messages'],
+    ['/profile','profile'],['/settings','settings'],['/premium','plus'],
+  ]) await inspect(path,label)
+  await page.getByRole('button',{name:'Log out'}).click()
+  await signIn(page,'Meera')
+  await inspect('/admin','moderation')
 })

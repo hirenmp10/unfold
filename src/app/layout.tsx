@@ -1,8 +1,11 @@
-import type { Metadata } from 'next'
+import type { Metadata,Viewport } from 'next'
 import '@fontsource-variable/manrope'
 import '@fontsource/fraunces/400.css'
 import '@fontsource/fraunces/400-italic.css'
 import './globals.css'
+import './presentation.css'
+
+export const viewport:Viewport={width:'device-width',initialScale:1,viewportFit:'cover'}
 
 export const metadata:Metadata={
   title:{default:'UNFOLD | Dating with more depth',template:'%s | UNFOLD'},

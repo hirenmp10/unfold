@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ThemeButton } from './theme'
 import { Button } from './ui/button'
 import { Brand } from './wordmark'
+import { Bloom } from './bloom'
 
 import { demoEnabled,evaluatorOnly } from '@/lib/evaluator'
 
@@ -14,5 +15,5 @@ export function PublicHeader() {
 }
 
 export function PublicFooter() {
-  return <footer className="public-footer"><div className="site-width footer-row"><div><Brand/><p>Discover the person, not just the profile.</p></div><nav aria-label="Footer"><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><Link href="/support">Support</Link>{demoEnabled&&<Link href="/demo">Evaluator demo</Link>}</nav></div></footer>
+  return <footer className="public-footer"><Bloom className="footer-bloom"/><div className="site-width footer-row"><div><Brand/><p>Discover the person, not just the profile.</p></div><nav aria-label="Footer"><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><Link href="/support">Support</Link>{demoEnabled&&<Link href="/demo">Evaluator demo</Link>}</nav></div></footer>
 }

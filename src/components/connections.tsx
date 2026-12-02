@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useState,type FormEvent } from 'react'
+import { useState,type CSSProperties,type FormEvent } from 'react'
 import { ChevronDown, Compass, Heart, HeartHandshake, LockKeyhole, ShieldCheck } from 'lucide-react'
 import { api } from '@/lib/browser'
 import { factorOrder,reasons } from '@/lib/options'
@@ -15,7 +15,7 @@ export function Avatar({name,slot}:{name:string;slot?:number}) {
 }
 
 export function Empty({title,children,href,label}:{title:string;children?:React.ReactNode;href?:string;label?:string}) {
-  return <div className="empty"><h3>{title}</h3>{children&&<p>{children}</p>}{href&&<Button asChild size="small" variant="outline"><Link href={href}>{label}</Link></Button>}</div>
+  return <div className="empty"><span className="feature-icon" aria-hidden="true"><Compass size={20}/></span><h3>{title}</h3>{children&&<p>{children}</p>}{href&&<Button asChild size="small" variant="outline"><Link href={href}>{label}</Link></Button>}</div>
 }
 
 export function SafetyActions({target,message,onBlocked,onEnd}:{target:string;message?:number;onBlocked?:()=>void;onEnd?:()=>void}) {
@@ -54,11 +54,11 @@ function ProfileCard({card,onDecision,onBlocked,busy=false}:{card:Card|Recommend
   const shared=quality?.shared_values ?? []
   const why=[shared.length?`You both value ${shared.join(', ')}.`:null,quality?.shared_intention?`You share the same relationship intention.`:null,quality?.shared_interests.length?`You share ${quality.shared_interests.join(', ')}.`:null,quality?.shared_availability.length?`You both tend to be free ${quality.shared_availability.join(', ')}.`:null].filter(Boolean)
   return <article className="panel profile-card" aria-label={card.name}>
-    <div className="card-top"><Avatar name={card.name} slot={'slot' in card?card.slot:undefined}/><div><h2>{card.name}, {card.age}</h2><small>{card.city}{card.pronouns&&` · ${card.pronouns}`}</small></div>{quality&&<span className="score" title="Recommendation score">{quality.score}%</span>}</div>
+    <div className="card-top"><Avatar name={card.name} slot={'slot' in card?card.slot:undefined}/><div><h2>{card.name}, {card.age}</h2><small>{card.city}{card.pronouns&&` · ${card.pronouns}`}</small></div>{quality&&<span className="score" title="Recommendation score" style={{'--score':`${quality.score}%`} as CSSProperties}><span>{quality.score}%</span></span>}</div>
     <p className="inline-status"><Heart size={14}/>{card.intention}</p>
     <div className="pills">{card.interests.map(interest=><span className="pill" key={interest}>{interest}</span>)}</div>
     <div className="prompt-box"><small>{card.prompt_kind}</small><p>{card.prompt}</p></div>
-    {quality&&<details><summary className="details-trigger">Why you might connect<ChevronDown size={16}/></summary>
+    {quality&&<details className="compatibility"><summary className="details-trigger">Why you might connect<ChevronDown size={16}/></summary>
       <p>{why.join(' ')||'This profile meets your mutual discovery preferences.'}</p>
       <div className="factors">{factorOrder.map(factor=><div className="factor-row" key={factor}><span>{factor}</span><progress aria-label={factor} value={quality.factors[factor]} max={100}/><span>{quality.factors[factor]}%</span></div>)}</div>
       {quality.shared_communication&&<p>Both prefer {quality.shared_communication.toLowerCase()}.</p>}
