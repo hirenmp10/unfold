@@ -6,7 +6,7 @@ Discovery offers up to three photo-private profiles per Bengaluru calendar day. 
 
 ## Screenshots
 
-Captured from the local application with fictional evaluator data.
+Captured on the live deployment during the hosted Chromium run. Discovery uses fictional evaluator data.
 
 ![UNFOLD desktop landing](docs/screenshots/landing.webp)
 
