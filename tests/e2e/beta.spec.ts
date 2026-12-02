@@ -73,7 +73,17 @@ test('tests private admission, independent matching and beta boundaries',async({
         prompt:'I would spend the morning reading somewhere quiet.',discovery:true,photo_enabled:true,
       })
       expect(saved.ok(),await saved.text()).toBe(true)
+      if (person.page===a) {
+        await a.goto('/discover')
+        await expect(a.getByText('You’re caught up for today')).toBeVisible()
+      }
     }
+    // The second user's newly eligible profile fills an empty daily slot automatically.
+    await expect(a.getByRole('article',{name:'Avi'})).toBeVisible({timeout:28000})
+    await a.getByRole('link',{name:'UNFOLD home'}).first().click()
+    await expect(a).toHaveURL(/\/home$/)
+    await a.goto('/')
+    await expect(a).toHaveURL(/\/home$/)
     const duplicate=await post(a,'register',{email:accounts[0].email,password,...adults,invitation:aCode})
     expect(duplicate.status()).toBe(400)
     expect((await post(a,'beta-admin')).status()).toBe(403)
@@ -81,6 +91,10 @@ test('tests private admission, independent matching and beta boundaries',async({
     expect((await post(a,'beta-bio',{p_body:'A private beta bio.'})).ok()).toBe(true)
     expect(await (await post(a,'beta-bio')).json()).toBe('A private beta bio.')
     expect(await (await post(b,'beta-bio')).json()).toBe('')
+    await a.goto('/profile')
+    await expect(a.getByRole('textbox',{name:'Private bio'})).toHaveValue('A private beta bio.')
+    await a.reload()
+    await expect(a.getByRole('textbox',{name:'Private bio'})).toHaveValue('A private beta bio.')
 
     const portrait=await readFile('public/cafe.webp')
     const upload=await a.request.post('/api/gallery',{headers:{Origin:origin,'Content-Type':'image/webp'},data:portrait})
@@ -90,6 +104,17 @@ test('tests private admission, independent matching and beta boundaries',async({
     expect(ownPhoto.status()).toBe(200)
     expect(ownPhoto.headers()['cache-control']).toContain('no-store')
     expect((await b.request.get('/api/gallery/'+galleryId)).status()).toBe(404)
+    await a.goto('/profile')
+    let interrupted=false
+    await a.route('**/api/gallery/'+galleryId+'*',async route=>{
+      if (!interrupted) {interrupted=true;await route.abort()}
+      else await route.continue()
+    })
+    await a.reload()
+    await a.getByRole('heading',{name:'Private gallery'}).scrollIntoViewIfNeeded()
+    await expect.poll(()=>a.getByRole('img',{name:'Private gallery photo 1'}).evaluate((image:HTMLImageElement)=>image.complete&&image.naturalWidth>0),{timeout:10000}).toBe(true)
+    expect(interrupted).toBe(true)
+    await a.unroute('**/api/gallery/'+galleryId+'*')
     expect((await a.request.delete('/api/gallery/'+galleryId,{headers:{Origin:origin}})).ok()).toBe(true)
     expect((await a.request.get('/api/gallery/'+galleryId)).status()).toBe(404)
 
@@ -98,6 +123,10 @@ test('tests private admission, independent matching and beta boundaries',async({
     const [aSet,bSet]=await Promise.all([post(a,'discover').then(r=>r.json()),post(b,'discover').then(r=>r.json())])
     expect(aSet.map((member:{id:string})=>member.id)).toEqual([bMe.id])
     expect(bSet.map((member:{id:string})=>member.id)).toEqual([aMe.id])
+    const scopedSearch=await (await post(a,'beta-discovery',{p_mode:'search',p_search:'Avi'})).json()
+    expect(scopedSearch.cards.map((member:{id:string})=>member.id)).toEqual([bMe.id])
+    const deniedRank=await post(a,'beta-rank')
+    expect(deniedRank.status()).toBe(400)
     if (capture) {
       await b.goto('/discover')
       await expect(b.getByRole('article',{name:'Ira'})).toBeVisible()
@@ -117,7 +146,9 @@ test('tests private admission, independent matching and beta boundaries',async({
     await post(admin,'beta-entitlement',{p_member:aMe.id,p_enabled:false})
     expect((await service.rpc('u_beta_ai_reserve',{p_member:aMe.id})).error?.code).toBe('42501')
 
+    await b.goto('/connections')
     expect(await (await post(a,'decide',{p_target:bMe.id,p_decision:'interest'})).json()).toEqual({match_id:null})
+    await expect(b.getByRole('article',{name:'Ira'})).toBeVisible({timeout:18000})
     const matched=await (await post(b,'decide',{p_target:aMe.id,p_decision:'interest'})).json()
     expect(matched.match_id).toEqual(expect.any(String))
     for(const person of [a,b]) expect((await post(person,'settings',{p_notifications:true})).ok()).toBe(true)
@@ -136,6 +167,8 @@ test('tests private admission, independent matching and beta boundaries',async({
     const bProgress=await (await post(b,'journey',{p_match:matched.match_id})).json()
     expect(bProgress.their_answer).toBeNull()
     expect((await post(b,'progress',{p_match:matched.match_id,p_step:'scenario',p_value:aJourney.options[1]})).ok()).toBe(true)
+    const scenarioNotices=await (await post(a,'beta-notices')).json()
+    expect(scenarioNotices[0]).toMatchObject({kind:'scenario',match:matched.match_id})
     const partnerPortrait='/api/photo/'+bMe.id+'?match='+matched.match_id
     expect((await a.request.get(partnerPortrait)).status()).toBe(404)
     expect((await post(a,'progress',{p_match:matched.match_id,p_step:'photo',p_value:'yes',p_photo_version:aJourney.own_photo_version})).ok()).toBe(true)
@@ -155,6 +188,10 @@ test('tests private admission, independent matching and beta boundaries',async({
     await expect(b.getByText('Ira is typing…')).toBeVisible()
     await a.getByRole('button',{name:'Send message'}).click()
     await expect(b.getByRole('log').getByText('A delivery test from the private beta.')).toBeVisible()
+    await contextB.setOffline(true)
+    expect((await post(a,'send',{p_match:matched.match_id,p_body:'A message sent during the reconnect test.'})).ok()).toBe(true)
+    await contextB.setOffline(false)
+    await expect(b.getByRole('log').getByText('A message sent during the reconnect test.')).toBeVisible({timeout:18000})
 
     const manifest=await a.request.get('/manifest.webmanifest')
     expect((await manifest.json()).display).toBe('standalone')
@@ -167,10 +204,20 @@ test('tests private admission, independent matching and beta boundaries',async({
     expect((await post(a,'beta-suspend',{p_member:bMe.id,p_suspended:true})).status()).toBe(403)
     expect((await post(admin,'beta-suspend',{p_member:bMe.id,p_suspended:true})).ok()).toBe(true)
     expect((await post(b,'beta-typing',{p_match:matched.match_id})).status()).toBe(403)
+    await expect(b).toHaveURL(/\/settings$/,{timeout:22000})
     expect((await post(admin,'beta-suspend',{p_member:bMe.id,p_suspended:false})).ok()).toBe(true)
     expect((await post(a,'logout')).ok()).toBe(true)
-    const signed=await post(a,'login',{email:accounts[0].email,password})
+    const signed=await post(a,'login',{email:accounts[0].email,password,remember:false})
     expect(signed.ok()).toBe(true)
+    const temporary=(await contextA.cookies()).filter(cookie=>cookie.name.startsWith('sb-')&&cookie.name.includes('-auth-token'))
+    expect(temporary.length).toBeGreaterThan(0)
+    expect(temporary.every(cookie=>cookie.httpOnly&&cookie.expires===-1)).toBe(true)
+    expect((await post(a,'logout')).ok()).toBe(true)
+    const retained=await post(a,'login',{email:accounts[0].email,password,remember:true})
+    expect(retained.ok()).toBe(true)
+    const persisted=(await contextA.cookies()).filter(cookie=>cookie.name.startsWith('sb-')&&cookie.name.includes('-auth-token'))
+    expect(persisted.length).toBeGreaterThan(0)
+    expect(persisted.every(cookie=>cookie.httpOnly&&cookie.expires>Date.now()/1000)).toBe(true)
     expect((await post(a,'delete',{confirm:'DELETE'})).ok()).toBe(true)
     expect((await post(a,'login',{email:accounts[0].email,password})).status()).toBe(401)
   } finally {

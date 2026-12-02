@@ -4,13 +4,17 @@ import Image from 'next/image'
 import {api,readResponse} from '@/lib/browser'
 import {Feedback,useFeedback} from './feedback'
 import {Button} from './ui/button'
+import {usePrivateImage} from './private-image'
 
 export function BetaBio({initial}:{initial:string}) {
   const [body,setBody]=useState(initial)
   const {act,busy,notice}=useFeedback()
   function save(event:FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    void act(async()=>setBody(await api<string>('beta-bio',{p_body:body})),'Bio saved.')
+    void act(async()=>{
+      const saved=await api<string>('beta-bio',{p_body:body})
+      setBody(current=>current===body?saved:current)
+    },'Bio saved.')
   }
   return <section className="panel form-width">
     <h2>Personal bio</h2>
@@ -56,8 +60,8 @@ export function BetaGallery({initial}:{initial:string[]}) {
 }
 
 function GalleryImage({id,index}:{id:string;index:number}) {
-  const [failed,setFailed]=useState(false)
+  const {url,failed,onError}=usePrivateImage('/api/gallery/'+id)
   return failed?<p role="status">Photo unavailable.</p>:
-    <Image unoptimized src={'/api/gallery/'+id} className="member-photo" alt={'Private gallery photo '+(index+1)}
-      width={140} height={140} onError={()=>setFailed(true)}/>
+    <Image unoptimized src={url} className="member-photo" alt={'Private gallery photo '+(index+1)}
+      width={140} height={140} onError={onError}/>
 }

@@ -2,7 +2,7 @@ import 'server-only'
 import {z} from 'zod'
 import {assistantInput,activityIdeas,type AssistantResult} from '@/lib/beta-assistant'
 import {factorOrder,interests,values} from '@/lib/options'
-import type {Recommendation} from '@/lib/model'
+import type {BetaDiscovery,Recommendation} from '@/lib/model'
 import {storageService,session} from '@/lib/supabase-server'
 import {RequestError,rpcError} from './http'
 
@@ -15,6 +15,7 @@ const schema={type:'OBJECT',properties:{suggestions:{type:'ARRAY',minItems:1,max
 interface AssistantProvider {
   generate(task:string,facts:Record<string,unknown>):Promise<string[]>
 }
+const ordering=z.object({order:z.array(z.number().int().min(1).max(3)).min(2).max(3)})
 
 export function freeGemini(env:Record<string,string|undefined>=process.env):AssistantProvider|null {
   const {BETA_AI_PROVIDER:provider,BETA_AI_NO_BILLING:free,GEMINI_API_KEY:key,GEMINI_MODEL:model}=env
@@ -36,6 +37,39 @@ export function freeGemini(env:Record<string,string|undefined>=process.env):Assi
 }
 
 export const geminiConfigured=()=>Boolean(freeGemini())
+
+export async function betaRanking(db:Awaited<ReturnType<typeof session>>,member:string):Promise<BetaDiscovery> {
+  const [recommendations,access]=await Promise.all([db.rpc('u_beta_discovery'),db.rpc('u_beta_plus')])
+  if (recommendations.error) rpcError(recommendations.error)
+  if (access.error) rpcError(access.error)
+  const initial=recommendations.data as BetaDiscovery
+  const provider=access.data===true ? freeGemini() : null
+  if (!provider||initial.cards.length<2) return initial
+  const usage=await storageService().rpc('u_beta_ai_reserve',{p_member:member})
+  if (usage.error) {
+    if (usage.error.code==='P0429') return initial
+    rpcError(usage.error)
+  }
+  let ranked:Recommendation[]
+  try {
+    // One request per opted-in refresh, with ephemeral slots and derived scores only.
+    const rows=initial.cards.map(({compatibility:{factors}},index)=>({slot:index+1,factors}))
+    const [answer]=await provider.generate(
+      'Rerank the anonymous slots for a balanced introduction. Prefer strong communication, intentions and values. Use each slot once. Return exactly one suggestion, a JSON string with a single key order whose value is the full array of slot numbers, with no commentary.',
+      {rows}
+    )
+    const order=ordering.parse(JSON.parse(answer)).order
+    if (order.length!==rows.length||new Set(order).size!==rows.length||order.some(slot=>slot>rows.length)) return initial
+    ranked=order.map(slot=>initial.cards[slot-1])
+  } catch { return initial }
+  // A block, pass or suspension may have happened while the provider was working.
+  const latest=await db.rpc('u_beta_discovery')
+  if (latest.error) rpcError(latest.error)
+  const current=latest.data as BetaDiscovery
+  const ids=ranked.map(card=>card.id)
+  if (current.cards.length!==ids.length||!current.cards.every(card=>ids.includes(card.id))) return current
+  return {...current,ranking:'gemini-v2',cards:ids.map((id,index)=>({...current.cards.find(card=>card.id===id)!,slot:index+1}))}
+}
 
 export async function betaAssistant(db:Awaited<ReturnType<typeof session>>,member:string,payload:unknown):Promise<AssistantResult> {
   const input=assistantInput.parse(payload)

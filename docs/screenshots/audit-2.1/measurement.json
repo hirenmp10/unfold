@@ -1,0 +1,283 @@
+{
+  "profiles": [
+    {
+      "name": "before",
+      "route": "/home",
+      "ttfb": 56,
+      "dcl": 162,
+      "samples": [
+        [
+          52,
+          240
+        ],
+        [
+          303,
+          468
+        ],
+        [
+          72,
+          162
+        ],
+        [
+          47,
+          124
+        ],
+        [
+          56,
+          129
+        ]
+      ]
+    },
+    {
+      "name": "before",
+      "route": "/profile",
+      "ttfb": 51,
+      "dcl": 128,
+      "samples": [
+        [
+          55,
+          134
+        ],
+        [
+          48,
+          127
+        ],
+        [
+          51,
+          131
+        ],
+        [
+          45,
+          120
+        ],
+        [
+          51,
+          128
+        ]
+      ]
+    },
+    {
+      "name": "after",
+      "route": "/home",
+      "ttfb": 57,
+      "dcl": 147,
+      "samples": [
+        [
+          57,
+          139
+        ],
+        [
+          55,
+          147
+        ],
+        [
+          56,
+          138
+        ],
+        [
+          296,
+          662
+        ],
+        [
+          202,
+          451
+        ]
+      ]
+    },
+    {
+      "name": "after",
+      "route": "/profile",
+      "ttfb": 54,
+      "dcl": 141,
+      "samples": [
+        [
+          61,
+          143
+        ],
+        [
+          54,
+          179
+        ],
+        [
+          52,
+          141
+        ],
+        [
+          54,
+          123
+        ],
+        [
+          50,
+          125
+        ]
+      ]
+    }
+  ],
+  "comparisons": [
+    {
+      "width": 390,
+      "route": "/",
+      "changedPixels": 0
+    },
+    {
+      "width": 390,
+      "route": "/login",
+      "changedPixels": 0
+    },
+    {
+      "width": 390,
+      "route": "/register",
+      "changedPixels": 0
+    },
+    {
+      "width": 390,
+      "route": "/home",
+      "changedPixels": 0
+    },
+    {
+      "width": 390,
+      "route": "/discover",
+      "changedPixels": 0
+    },
+    {
+      "width": 390,
+      "route": "/connections",
+      "changedPixels": 0
+    },
+    {
+      "width": 390,
+      "route": "/messages",
+      "changedPixels": 0
+    },
+    {
+      "width": 390,
+      "route": "/profile",
+      "changedPixels": 0
+    },
+    {
+      "width": 390,
+      "route": "/settings",
+      "changedPixels": 0
+    },
+    {
+      "width": 390,
+      "route": "/studio",
+      "changedPixels": 0
+    },
+    {
+      "width": 390,
+      "route": "/notifications",
+      "changedPixels": 0
+    },
+    {
+      "width": 768,
+      "route": "/",
+      "changedPixels": 0
+    },
+    {
+      "width": 768,
+      "route": "/login",
+      "changedPixels": 0
+    },
+    {
+      "width": 768,
+      "route": "/register",
+      "changedPixels": 0
+    },
+    {
+      "width": 768,
+      "route": "/home",
+      "changedPixels": 0
+    },
+    {
+      "width": 768,
+      "route": "/discover",
+      "changedPixels": 0
+    },
+    {
+      "width": 768,
+      "route": "/connections",
+      "changedPixels": 0
+    },
+    {
+      "width": 768,
+      "route": "/messages",
+      "changedPixels": 0
+    },
+    {
+      "width": 768,
+      "route": "/profile",
+      "changedPixels": 0
+    },
+    {
+      "width": 768,
+      "route": "/settings",
+      "changedPixels": 0
+    },
+    {
+      "width": 768,
+      "route": "/studio",
+      "changedPixels": 0
+    },
+    {
+      "width": 768,
+      "route": "/notifications",
+      "changedPixels": 0
+    },
+    {
+      "width": 1440,
+      "route": "/",
+      "changedPixels": 0
+    },
+    {
+      "width": 1440,
+      "route": "/login",
+      "changedPixels": 0
+    },
+    {
+      "width": 1440,
+      "route": "/register",
+      "changedPixels": 0
+    },
+    {
+      "width": 1440,
+      "route": "/home",
+      "changedPixels": 0
+    },
+    {
+      "width": 1440,
+      "route": "/discover",
+      "changedPixels": 0
+    },
+    {
+      "width": 1440,
+      "route": "/connections",
+      "changedPixels": 0
+    },
+    {
+      "width": 1440,
+      "route": "/messages",
+      "changedPixels": 0
+    },
+    {
+      "width": 1440,
+      "route": "/profile",
+      "changedPixels": 0
+    },
+    {
+      "width": 1440,
+      "route": "/settings",
+      "changedPixels": 0
+    },
+    {
+      "width": 1440,
+      "route": "/studio",
+      "changedPixels": 0
+    },
+    {
+      "width": 1440,
+      "route": "/notifications",
+      "changedPixels": 0
+    }
+  ]
+}

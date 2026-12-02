@@ -1,25 +1,30 @@
 import 'server-only'
 import { NextRequest } from 'next/server'
+import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { operations, type Operation } from '@/lib/schema'
 import { hasRecentRecovery } from '@/lib/recovery'
 import { demoAccounts } from '@/lib/options'
 import { evaluatorOnly } from '@/lib/evaluator'
 import { betaEnabled } from '@/lib/beta'
-import { betaAssistant } from './beta-ai'
+import { betaAssistant,betaRanking } from './beta-ai'
 import { betaRecovery } from './beta-config'
 import { issueBetaInvitation,redeemBetaInvitation } from './beta-registration'
-import { mediaBucket, session, storageService } from '@/lib/supabase-server'
+import { mediaBucket, session, setSessionPreference, storageService } from '@/lib/supabase-server'
 import { RequestError, rpcError } from './http'
 
 export async function runOperation(name:Operation, input:unknown, request:NextRequest) {
-  const db=await session()
   const callback=new URL('/auth/callback',process.env.APP_ORIGIN || request.nextUrl.origin)
   if (name==='login') {
-    const result=await db.auth.signInWithPassword(operations.login.parse(input))
+    const {email,password,remember}=operations.login.parse(input)
+    const db=await session(remember)
+    const result=await db.auth.signInWithPassword({email,password})
     if (result.error?.status===429) throw new RequestError(429,'Too many sign-in attempts. Try again later.')
+    if (isAuthRetryableFetchError(result.error)||Number(result.error?.status)>=500) throw new RequestError(503,'Sign-in is temporarily unavailable. Try again in a moment.')
     if (result.error) throw new RequestError(401,'Check your email and password and try again.')
+    if (betaEnabled) await setSessionPreference(remember)
     return {signedIn:true}
   }
+  const db=await session()
   if (name==='register') {
     if (betaEnabled) return redeemBetaInvitation(input)
     if (evaluatorOnly) throw new RequestError(403,'This evaluation uses the fictional demo accounts.')
@@ -54,13 +59,25 @@ export async function runOperation(name:Operation, input:unknown, request:NextRe
   if (name==='logout') {
     const signedOut=await db.auth.signOut({scope:'local'})
     if (signedOut.error) throw new RequestError(503,'Could not sign out. Try again.')
+    if (betaEnabled) await setSessionPreference(true)
     return {}
   }
-  const {data:{user}}=await db.auth.getUser()
+  const {data:{user},error:authError}=await db.auth.getUser()
+  if (isAuthRetryableFetchError(authError)||Number(authError?.status)>=500) throw new RequestError(503,'Could not verify your session. Try again in a moment.')
   if (!user) throw new RequestError(401,'Sign in to continue.')
   if (name.startsWith('beta-')) {
     if (!betaEnabled) throw new RequestError(404,'Unknown operation.')
+    if (name==='beta-realtime') {
+      operations[name].parse(input)
+      const {data}=await db.auth.getSession()
+      if (data.session?.user.id!==user.id) throw new RequestError(401,'Sign in to continue.')
+      return {accessToken:data.session.access_token,expiresAt:data.session.expires_at}
+    }
     if (name==='beta-assistant') return betaAssistant(db,user.id,input)
+    if (name==='beta-rank') {
+      operations[name].parse(input)
+      return betaRanking(db,user.id)
+    }
     if (name==='beta-invite-create') return issueBetaInvitation(db,input)
     const {data,error}=await db.rpc('u_'+name.replaceAll('-','_'),operations[name].parse(input))
     if (error) rpcError(error)

@@ -13,6 +13,11 @@ export type Compatibility = {
   shared_values:string[]; shared_interests:string[]; shared_availability:string[]; shared_intention:string|null; shared_communication:string|null;
 }
 export type Recommendation = Card & { slot:number; compatibility:Compatibility }
+export type BetaDiscovery = {
+  cards:Recommendation[]
+  next:{before:string;after:string}|null
+  ranking:'hybrid-v2'|'gemini-v2'
+}
 export type Person = { id:string; name:string }
 export type Connection = { id:string; name:string; other_id:string|null; ended:boolean; chat:boolean; stage:string; unread:number }
 export type Connections = { incoming:Card[]; outgoing:Person[]; matches:Connection[] }

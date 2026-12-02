@@ -1,7 +1,8 @@
 'use client'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useState,type CSSProperties,type FormEvent } from 'react'
+import { useCallback,useRef,useState,type CSSProperties,type FormEvent } from 'react'
+import { useAccountRefresh } from './account-refresh'
 import { ChevronDown, Compass, Heart, HeartHandshake, LockKeyhole, ShieldCheck } from 'lucide-react'
 import { api } from '@/lib/browser'
 import { factorOrder,reasons } from '@/lib/options'
@@ -74,7 +75,18 @@ export function Discovery({initial,member,compact=false}:{initial:Recommendation
   const router=useRouter()
   const [cards,setCards]=useState(initial)
   const {busy,notice,act}=useFeedback()
-  function hide(id:string) { setCards(old=>old.filter(card=>card.id!==id)) }
+  const revision=useRef(0)
+  const refresh=useCallback(async()=>{
+    if(!member.discovery) return
+    const started=revision.current
+    const latest=await api<Recommendation[]>('discover')
+    if (started===revision.current) setCards(latest)
+  },[member.discovery])
+  useAccountRefresh(refresh,22000)
+  function hide(id:string) {
+    revision.current++
+    setCards(old=>old.filter(card=>card.id!==id))
+  }
   function decide(id:string,decision:'interest'|'pass') {
     void act(async()=>{
       const result=await api<{match_id:string|null}>('decide',{p_target:id,p_decision:decision})
@@ -95,7 +107,8 @@ export function ConnectionsView({initial}:{initial:Connections}) {
   const router=useRouter()
   const [data,setData]=useState(initial)
   const {busy,notice,act}=useFeedback()
-  function refresh() { return api<Connections>('connections').then(setData) }
+  const refresh=useCallback(()=>api<Connections>('connections').then(setData),[])
+  useAccountRefresh(refresh)
   function decide(id:string,decision:'interest'|'pass') {
     void act(async()=>{
       const result=await api<{match_id:string|null}>('decide',{p_target:id,p_decision:decision})
@@ -119,7 +132,10 @@ export function Dashboard({member,recommendations,connections}:{member:Member;re
   const [batch,setBatch]=useState(recommendations)
   const [batchRevision,reviseBatch]=useState(0)
   const {busy,notice,act}=useFeedback()
-  const engaged=connections.matches.filter(match=>!match.ended)
+  const [liveConnections,setConnections]=useState(connections)
+  const refresh=useCallback(()=>api<Connections>('connections').then(setConnections),[])
+  useAccountRefresh(refresh)
+  const engaged=liveConnections.matches.filter(match=>!match.ended)
   const unread=engaged.reduce((total,match)=>total+match.unread,0)
   function toggleDiscovery() {
     void act(async()=>{
@@ -136,7 +152,7 @@ export function Dashboard({member,recommendations,connections}:{member:Member;re
     <Discovery key={batchRevision} initial={batch} member={current} compact/>
     <section className="panel"><div className="section-title"><h2>Active connections</h2><Link href="/connections" className="text-link">View all</Link></div>
       {engaged.length?engaged.slice(0,4).map(match=><div key={match.id} className="list-row"><div className="identity"><Avatar name={match.name}/><div><strong>{match.name}</strong><p>{match.stage}</p></div></div><Button variant="outline" size="small" asChild><Link href={`/journey/${match.id}`}>Continue</Link></Button></div>):<p><HeartHandshake className="inline" size={17}/> A connection begins when you both express interest.</p>}
-      <div className="pills">{connections.incoming.length>0&&<Link className="pill" href="/connections">{connections.incoming.length} incoming</Link>}{unread>0&&<Link className="pill" href="/messages">{unread} unread</Link>}</div>
+      <div className="pills">{liveConnections.incoming.length>0&&<Link className="pill" href="/connections">{liveConnections.incoming.length} incoming</Link>}{unread>0&&<Link className="pill" href="/messages">{unread} unread</Link>}</div>
     </section>
     <div className="two-col"><section className="panel"><Compass size={21}/><h3>{current.discovery?'Discovery is on':'Discovery is paused'}</h3><p>Pause new introductions whenever you want to focus on the connections you have.</p>
       <Button type="button" size="small" variant="outline" className="mt-3 mb-2" disabled={busy} onClick={toggleDiscovery}>{current.discovery?'Pause discovery':'Resume discovery'}</Button><Feedback notice={notice}/></section>

@@ -1,5 +1,5 @@
 'use client'
-import {useEffect,useState,type FormEvent} from 'react'
+import {useCallback,useState,type FormEvent} from 'react'
 import Link from 'next/link'
 import {Bell,CalendarHeart,HeartHandshake,MessageCircle,Sparkles} from 'lucide-react'
 import {api} from '@/lib/browser'
@@ -8,6 +8,7 @@ import {cities,interests} from '@/lib/options'
 import {PageHeading} from './shell'
 import {Feedback,useFeedback} from './feedback'
 import {Button} from './ui/button'
+import {useAccountRefresh} from './account-refresh'
 
 const tools=[
   {value:'muse',name:'Muse',help:'Draft a profile line about an interest you choose.',icon:Sparkles},
@@ -71,12 +72,8 @@ const noticeTitles={match:'New match',scenario:'Scenario complete',messages:'Unr
 export function BetaNotifications({initial,enabled}:{initial:BetaNotice[];enabled:boolean}) {
   const [notices,setNotices]=useState(initial)
   const {act,busy,notice}=useFeedback()
-  useEffect(()=>{
-    if (!enabled) return
-    const refresh=()=>{if (!document.hidden) void api<BetaNotice[]>('beta-notices').then(setNotices,()=>{})}
-    const timer=window.setInterval(refresh,25000)
-    return ()=>window.clearInterval(timer)
-  },[enabled])
+  const refresh=useCallback(()=>api<BetaNotice[]>('beta-notices').then(setNotices),[])
+  useAccountRefresh(refresh,18000,enabled)
   return <div className="section-stack form-width">
     <PageHeading title="Notifications.">See new connections, unread messages and completed scenarios.</PageHeading>
     <Feedback notice={notice}/>

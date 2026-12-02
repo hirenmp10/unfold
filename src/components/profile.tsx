@@ -1,4 +1,5 @@
 'use client'
+import {usePrivateImage} from './private-image'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -30,14 +31,14 @@ function Choices<T extends string>({title,options,selected,update,max}:{title:st
 export function Photo({person,match,version,nonce=0,alt,size=140,onReady}:{
   person:string;match?:string;version?:string;nonce?:number;alt:string;size?:number;onReady?:()=>void
 }) {
-  const [failedSource,setFailedSource]=useState<string>()
   const query=new URLSearchParams({v:String(nonce)})
   if (match) query.set('match',match)
   if (version) query.set('version',version)
   const source=`/api/photo/${person}?${query}`
-  return failedSource===source?<p role="status">Photo unavailable. Refresh to try again.</p>:
-    <Image unoptimized className="member-photo" src={source} width={size} height={size} alt={alt}
-      onLoad={onReady} onError={()=>setFailedSource(source)}/>
+  const {url,failed,onError}=usePrivateImage(source)
+  return failed?<p role="status">Photo unavailable. Refresh to try again.</p>:
+    <Image unoptimized className="member-photo" src={url} width={size} height={size} alt={alt}
+      onLoad={onReady} onError={onError}/>
 }
 
 function PhotoPicker({member,hasPhoto,setHasPhoto}:{member:Member;hasPhoto:boolean;setHasPhoto:(value:boolean)=>void}) {

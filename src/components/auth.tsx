@@ -44,7 +44,7 @@ export function AuthForm({mode,demo,ready,expired,resetDone,recovery=true}:{mode
         await api('reset',{password})
         window.location.replace('/login?reset=success')
       } else {
-        await api('login',{email,password})
+        await api('login',{email,password,remember:!betaEnabled||input.has('remember')})
         window.location.replace('/home')
       }
     })
@@ -66,6 +66,7 @@ export function AuthForm({mode,demo,ready,expired,resetDone,recovery=true}:{mode
         <label className="check-label"><input name="adult" type="checkbox" required/>I declare that I am at least 18 years old.</label>
         <label className="check-label"><input name="privacy" type="checkbox" required/><span>I agree to the <Link href="/terms">Terms</Link> and have read the <Link href="/privacy">Privacy Notice</Link>.</span></label>
       </>}
+      {mode==='login'&&betaEnabled&&<label className="check-label"><input name="remember" type="checkbox" defaultChecked/>Remember me on this device</label>}
       {mode==='login'&&!evaluatorOnly&&recovery&&<Link className="text-link" href="/forgot-password">Forgot password?</Link>}
       <Feedback notice={notice}/><Button type="submit" disabled={busy||!ready}>{busy&&<LoaderCircle className="loading-icon" size={16} aria-hidden="true"/>}{busy?'Please wait…':action}</Button>
     </form>}

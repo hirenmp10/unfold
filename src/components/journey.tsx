@@ -6,8 +6,9 @@ import { Check, Heart, LockKeyhole, MessageCircle, RefreshCw, Sparkles } from 'l
 import { motion,useReducedMotion } from 'motion/react'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { betaEnabled } from '@/lib/beta'
-import { api,ApiError,realtimeClient } from '@/lib/browser'
-import type { Connection,Journey,Message } from '@/lib/model'
+import { api,ApiError,authenticateRealtime,realtimeClient } from '@/lib/browser'
+import type { Connection,Connections,Journey,Message } from '@/lib/model'
+import { useAccountRefresh } from './account-refresh'
 import { icebreaker } from '@/lib/options'
 import { Avatar,Empty,SafetyActions } from './connections'
 import { Feedback,useFeedback } from './feedback'
@@ -48,7 +49,9 @@ export function JourneyView({initial}:{initial:Journey}) {
       throw error
     }
   },[initial.id])
+  useAccountRefresh(refresh,8000)
   useEffect(()=>{
+    if (betaEnabled) return invalidateRefresh
     const update=()=>{if (!document.hidden) void refresh().catch(()=>{})}
     const interval=window.setInterval(update,5000)
     document.addEventListener('visibilitychange',update)
@@ -207,10 +210,7 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
     if (db) {
       void (async()=>{
         // The subscriber needs an authenticated token before it joins the RLS-filtered publication.
-        const {data:{session}}=await db.auth.getSession()
-        if (disposed||!session) return
-        await db.realtime.setAuth(session.access_token)
-        if (disposed) return
+        if (!await authenticateRealtime(db)||disposed) return
         const channel=db.channel(`connection-${match}`)
           .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:`match_id=eq.${match}`},()=>{
             setOtherTyping(false)
@@ -226,14 +226,19 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
             typingTimer=window.setTimeout(()=>setOtherTyping(false),Math.min(remaining,7000))
           })
         }
-        subscription=channel.subscribe()
+        subscription=channel.subscribe(status=>{if (status==='SUBSCRIBED') update()})
       })().catch(()=>{})
     }
     const timer=window.setInterval(()=>{if (!document.hidden) update()},6000)
+    const resume=()=>{if (!document.hidden&&navigator.onLine) update()}
+    window.addEventListener('online',resume)
+    document.addEventListener('visibilitychange',resume)
     return ()=>{
       disposed=true
       window.clearInterval(timer)
       window.clearTimeout(typingTimer)
+      window.removeEventListener('online',resume)
+      document.removeEventListener('visibilitychange',resume)
       if(db&&subscription) void db.removeChannel(subscription)
     }
   },[match,other,refresh])
@@ -243,7 +248,29 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
     if (!latest) return
     const log=history.current
     if (log) log.scrollTop=log.scrollHeight
-    void api('read',{p_match:match,p_through:latest}).catch(error=>{if (isUnavailable(error)) invalidate()})
+    let reported=false
+    let retried=false
+    let retry:number|undefined
+    const markVisible=()=>{
+      if (reported||document.hidden||!navigator.onLine) return
+      reported=true
+      void api('read',{p_match:match,p_through:latest}).catch(error=>{
+        reported=false
+        if (isUnavailable(error)) invalidate()
+        else if (!retried) {
+          retried=true
+          retry=window.setTimeout(markVisible,1500)
+        }
+      })
+    }
+    markVisible()
+    document.addEventListener('visibilitychange',markVisible)
+    window.addEventListener('online',markVisible)
+    return ()=>{
+      window.clearTimeout(retry)
+      document.removeEventListener('visibilitychange',markVisible)
+      window.removeEventListener('online',markVisible)
+    }
   },[latest,match,invalidate])
 
   function olderMessages() {
@@ -295,7 +322,10 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
 }
 
 export function MessageList({connections,me,selected}:{connections:Connection[];me:string;selected?:string}) {
-  const chats=connections.filter((match):match is Connection & {other_id:string}=>match.chat&&!match.ended&&match.other_id!==null)
+  const [live,setLive]=useState<{initial:Connection[];rows:Connection[]}>()
+  const refresh=useCallback(async()=>setLive({initial:connections,rows:(await api<Connections>('connections')).matches}),[connections])
+  useAccountRefresh(refresh)
+  const chats=(live?.initial===connections?live.rows:connections).filter((match):match is Connection & {other_id:string}=>match.chat&&!match.ended&&match.other_id!==null)
   const active=selected ? chats.find(match=>match.id===selected) : chats[0]
   const router=useRouter()
   const {act,notice}=useFeedback()

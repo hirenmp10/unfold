@@ -20,7 +20,9 @@ To enable Gemini, use a Gemini API project with billing disabled and the verifie
 
 ## Mobile and safety
 
-Use the browser’s install control or the beta’s install button when offered. On iOS, Safari users can use **Share → Add to Home Screen** where supported. The worker caches the public offline page and its icon. Authenticated navigation always goes to the network. No chat, API result, or photo is saved to service worker caches.
+Open the beta website in **Chrome on Android** and use **Install app** or **Add to Home screen** in Chrome’s menu. In **Safari on iPhone**, choose **Share → Add to Home Screen**. On **desktop**, use the browser’s install icon or the beta’s install button when offered. Keep Play Protect enabled. The app is distributed as a PWA.
+
+The worker caches the public offline page and its icon. Authenticated navigation goes to the network. The service worker cache holds no chat, API result, or photo. The 2.1 audit candidate opens installed sessions at the authenticated home. Physical Android and iPhone verification remains open. [Audit evidence](AUDIT_2_1.md)
 
 The private gallery supports up to four still images. It is visible only to its owner. The designated primary portrait still uses the original two-party consent and version check. Profile bio is a private draft. A member may choose what to publish in the existing profile prompt. Typing status expires within seven seconds and uses participant-filtered Realtime database events. Read indicators use the existing message-history position. Browser push and device-level delivery receipts are outside this beta. The current matching form still uses the established gender and mutual preference choices.
 

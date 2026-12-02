@@ -34,10 +34,24 @@ export const profile = z.object({
   discovery:z.boolean().optional(),photo_enabled:z.boolean().optional(),
 }).refine(data => data.min_age<=data.max_age,{path:['max_age'],message:'Maximum age must be at least the minimum.'})
 
+export const discoveryModes=['for-you','explore','search','new','reconsider'] as const
+export const discoveryInput=z.object({
+  p_mode:z.enum(discoveryModes).default('for-you'),
+  p_search:z.string().trim().max(40).optional(),
+  p_intention:z.enum(intentions).optional(),
+  p_before:z.iso.datetime({offset:true}).optional(),
+  p_after:id.optional(),
+})
+
 export const operations = {
   'beta-assistant': assistantInput,
   'beta-notices': z.object({}),
   'beta-gallery-list': z.object({}),
+  'beta-realtime': z.object({}),
+  'beta-unread': z.object({}),
+  'beta-discovery':discoveryInput,
+  'beta-rank':z.object({consent:z.literal(true)}),
+  'beta-undo-pass':z.object({p_target:id}),
   'beta-typing': z.object({p_match:id}),
   'beta-notice-read': z.object({p_match:id,p_kind:z.enum(['match','scenario'])}),
   'beta-admin': z.object({}),
@@ -46,7 +60,7 @@ export const operations = {
   'beta-suspend': z.object({p_member:id,p_suspended:z.boolean()}),
   'beta-entitlement': z.object({p_member:id,p_enabled:z.boolean()}),
   'beta-bio': z.object({p_body:z.string().trim().max(450).optional()}),
-  login: z.object({ email, password }),
+  login: z.object({ email, password, remember:z.boolean().default(true) }),
   register: registration,
   forgot: z.object({ email }),
   reset: z.object({ password }),
