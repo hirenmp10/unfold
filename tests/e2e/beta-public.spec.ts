@@ -1,6 +1,6 @@
-import {expect,test} from '@playwright/test'
+import {expect,test,type APIRequestContext,type Page} from '@playwright/test'
 
-test('deployed beta supports mobile navigation and an installable public shell',async({page,browser,context,request,baseURL})=>{
+test('deployed beta supports mobile navigation and an installable public shell',async({playwright,request,baseURL},testInfo)=>{
   test.skip(process.env.E2E_BETA_PUBLIC!=='true','Run against the public beta deployment.')
   test.setTimeout(200_000)
   const origin='https://unfold-v2-beta.vercel.app'
@@ -8,6 +8,18 @@ test('deployed beta supports mobile navigation and an installable public shell',
   await expect.poll(async()=>(await request.get('/')).text(),{
     intervals:[5000,8000,10000],timeout:120_000,
   }).toContain('>Join beta<')
+  // Chromium only evaluates PWA installation in a regular browser profile.
+  const context=await playwright.chromium.launchPersistentContext('',{
+    channel:'chromium',...testInfo.project.use.launchOptions,proxy:testInfo.project.use.proxy,
+  })
+  try {
+    const page=context.pages()[0]??await context.newPage()
+    await verifyPublicShell(page,origin,request)
+  } finally {await context.close()}
+})
+
+async function verifyPublicShell(page:Page,origin:string,request:APIRequestContext) {
+  const context=page.context()
   for(const width of [360,390,768,1440]) {
     await page.setViewportSize({width,height:width<500?844:1000})
     await page.goto('/')
@@ -26,15 +38,14 @@ test('deployed beta supports mobile navigation and an installable public shell',
   const cdp=await context.newCDPSession(page)
   const installability=await cdp.send('Page.getInstallabilityErrors')
   expect(installability.installabilityErrors).toEqual([])
-  // Chromium for Testing may omit native application management in headless mode.
+  const browser=context.browser()
+  if(!browser) throw new Error('No browser-level DevTools session')
   const desktop=await browser.newBrowserCDPSession()
+  const manifestId=new URL(manifest.id,origin).href
   try {
-    await desktop.send('PWA.install',{manifestId:new URL(manifest.id,origin).href,installUrlOrBundleUrl:origin})
-    await desktop.send('PWA.getOsAppState',{manifestId:new URL(manifest.id,origin).href})
-    console.log('Chromium desktop PWA installation and OS app-state query passed.')
-  } catch(error) {
-    // Record the capability result separately from Chromium's installability verdict.
-    console.log('Native PWA installation unavailable in this runner: '+(error instanceof Error?error.message:'unsupported'))
+    await desktop.send('PWA.install',{manifestId,installUrlOrBundleUrl:origin})
+    await desktop.send('PWA.getOsAppState',{manifestId})
+    await desktop.send('PWA.uninstall',{manifestId})
   } finally {
     await desktop.detach()
   }
@@ -50,4 +61,4 @@ test('deployed beta supports mobile navigation and an installable public shell',
       return (await store.keys()).map(entry=>new URL(entry.url).pathname).sort()
     })).toEqual(['/beta-offline.html','/unfold-192.png'])
   } finally {await context.setOffline(false)}
-})
+}
