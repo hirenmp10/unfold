@@ -57,7 +57,7 @@ Security checks exercised credential protection through direct Supabase Auth, st
 
 The 29 November handoff added the evaluator-only configuration, the operator rewind and preflight commands. This report retains the audit baseline evidence. [Latest submission evidence](SUBMISSION_READY.md) · [Hosted acceptance checklist](HOSTED_CHECKLIST.md)
 
-The workspace contains the local source. Vercel deployment and GitHub publication require authorized projects and destination access. The actual assignment form fields were checked and the written answers are in [Submission answers](SUBMISSION_ANSWERS.md). The form remains unsubmitted. Exact remote setup is in [Deployment](DEPLOYMENT.md).
+The source is published on GitHub and the evaluator app is deployed on Vercel. The submission record links to both and records the latest hosted verification. The actual assignment form fields were checked and the written answers are in [Submission answers](SUBMISSION_ANSWERS.md). The form remains unsubmitted. Exact remote setup is in [Deployment](DEPLOYMENT.md).
 
 Review the Asia/Kolkata daily cadence, weighting, persistence of passes, both-person skip rule, photo consent versions and pricing experiments. These proposed decisions are recorded in the [Decision log](DECISION_LOG.md). Review local limitations and production launch requirements in [Known limitations](KNOWN_LIMITATIONS.md) and [Privacy and legal](PRIVACY_AND_LEGAL.md).
 
@@ -68,6 +68,6 @@ For a future real-user pilot, validate the onboarding burden and recommendation 
 - [x] Local application, database migrations, seed, demo accounts and source checks.
 - [x] Product and business strategy, legal research, architecture, interview materials and disclosures.
 - [x] Draft answers matched to the actual eLitmus submission form.
-- [ ] Create or authorize the evaluation Supabase project, Vercel project and GitHub destination.
-- [ ] Verify the deployed URL, hosted password recovery and uploads, and both member and moderator logins.
+- [x] Verify the dedicated Supabase project, Vercel production deployment and GitHub source.
+- [x] Verify the deployed URL, production Auth settings, evaluator sign-ins and private portrait access. Full email recovery and ordinary member uploads were exercised in the standard local setup.
 - [ ] Enter the exact links, proofread the written answers and submit using the candidate’s own details.

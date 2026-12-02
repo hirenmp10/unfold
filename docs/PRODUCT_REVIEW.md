@@ -12,7 +12,7 @@ The Next.js application and PostgreSQL workflow keep the moderation and consent 
 | --- | --- | --- |
 | 1 | Put evaluator access at the front door, with explicit two-session instructions and public signup closed in the dedicated evaluator deployment. | Implemented as an opt-in build mode. Confirm that this is the deployment evaluators should see. |
 | 2 | Make the differentiating flow repeatable without replacing users and portraits. | Implemented an operator-only rewind for Aanya and Kabir. If reviewers need to use the walkthrough concurrently, revisit session isolation. |
-| 3 | Make the submission reproducible from source to hosted test. | Implemented fail-fast production env validation, database preflight, and a public-origin browser smoke command. Four hosted Chromium tests passed, and hosted desktop, mobile and discovery screenshots were captured. Supabase provider Auth still needs owner setup. |
+| 3 | Make the submission reproducible from source to hosted test. | Implemented fail-fast production env validation, database preflight, and a public-origin browser smoke command. Four hosted Chromium tests passed, and hosted desktop, mobile and discovery screenshots were captured. Provider signup restrictions and callback destinations were independently verified. |
 | 4 | Validate onboarding effort and marketplace density with a small opt-in cohort. | Proposed. Choose the first partner cohort, acceptable recommendation coverage, and the criteria for expanding access. |
 | 5 | Validate the guided journey and paid offer while keeping safety free. | Proposed. Compare optional guided interaction with direct chat, observe photo consent comprehension and report resolution, then test willingness to pay after review. |
 

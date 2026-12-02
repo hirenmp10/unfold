@@ -26,6 +26,6 @@ Reviewed 28 November 2026. Baseline was local commit `bc1a8c5`. The review trace
 
 ## Remaining limitations and submission readiness
 
-**Ready for local evaluation. Public submission is pending.** Publish the reviewed GitHub repository, apply the migrations and seed in a dedicated evaluation Supabase project, deploy with the canonical Vercel origin and SMTP configuration, then run the hosted demo checklist before entering the verified links in the form. [Deployment checklist](DEPLOYMENT.md) · [Submission answers](SUBMISSION_ANSWERS.md)
+This audit records the local baseline. The submission record tracks the subsequent GitHub publication, Vercel deployment and hosted evaluator verification. [Submission record](SUBMISSION_READY.md) · [Submission answers](SUBMISSION_ANSWERS.md)
 
 Shared evaluator accounts still share journey and report history. Reseed the isolated project before evaluator access if it has already been used. Consent withdrawal stops future retrieval. People retain control of copies already received. Storage orphan reconciliation, production moderation safeguards, stronger abuse controls, age assurance, and operational privacy review remain work for a real-user launch. [Known limitations](KNOWN_LIMITATIONS.md) · [Security and threat model](SECURITY_AND_THREAT_MODEL.md)

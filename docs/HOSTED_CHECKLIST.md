@@ -1,6 +1,8 @@
 # Hosted evaluator verification
 
-**Status — pending a public deployment.** Record the canonical URL, Git revision, date in India, reviewer and each result after running against the actual production deployment. Local results are recorded separately in the submission record.
+**Production origin** [UNFOLD](https://unfold-azure-one.vercel.app)
+
+The [submission record](SUBMISSION_READY.md) links to the latest run and records the restored demo state.
 
 For repeatable coverage run `npm run test:hosted` with `E2E_BASE_URL` and the dedicated project's public configuration in `.env.evaluator.local`. Then verify the remaining navigation and provider settings manually. The guided check creates messages, submits a fictional report and blocks the pair. Run it before the reviewer starts and use the operator reset afterward. The pair reset preserves the five-reports-per-hour limit and existing reports. For repeated smoke runs, wait for the limit to clear or use a separate disposable test project.
 
@@ -25,4 +27,4 @@ For repeatable coverage run `npm run test:hosted` with `E2E_BASE_URL` and the de
 | 17 | Check mobile widths and desktop. | Account navigation, controls and content remain usable. |
 | 18 | Open the public links for How it works, Safety, Pricing, Privacy and Support, then check Home, Discover, Connections, Messages, Profile, Settings and Plus. | All routes load and exposed actions work for their roles. Evaluator-only signup redirects to the demo and rejects registration. |
 
-Verify the Supabase migration ledger, signup settings and callback allowlist in the dashboard. Verify deploy headers on the actual origin. If testing email recovery as the operator, use a separate disposable project or a permitted team address and remove any temporary account before the dedicated project is handed to reviewers. Check both submitted URLs in a signed-out session and record any access requirements in the form. [Deployment and reset commands](DEPLOYMENT.md)
+Verify the Supabase migration ledger with the evaluator preflight. Check the provider settings endpoint for disabled signup and anonymous sign-ins and enabled email sign-in. An intentionally expired recovery redirect can confirm the Site URL fallback, both permitted callback destinations and rejection of an unrelated origin without sending email. Verify deploy headers on the actual origin. If testing email recovery as the operator, use a separate disposable project or a permitted team address and remove any temporary account before the dedicated project is handed to reviewers. Check both submitted URLs in a signed-out session and record any access requirements in the form. [Deployment and reset commands](DEPLOYMENT.md)
