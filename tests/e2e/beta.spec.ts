@@ -115,7 +115,24 @@ test('tests private admission, independent matching and beta boundaries',async({
     expect((await post(a,'beta-notice-read',{p_match:matched.match_id,p_kind:'match'})).ok()).toBe(true)
     expect(await (await post(a,'beta-notices')).json()).toContainEqual(expect.objectContaining({match:matched.match_id,seen:true}))
 
-    for(const person of [a,b]) expect((await post(person,'progress',{p_match:matched.match_id,p_step:'skip'})).ok()).toBe(true)
+    for(const person of [a,b]) {
+      const uploaded=await person.request.post('/api/photo',{headers:{Origin:origin,'Content-Type':'image/webp'},data:portrait})
+      expect(uploaded.ok(),await uploaded.text()).toBe(true)
+      expect((await post(person,'progress',{p_match:matched.match_id,p_step:'icebreaker',p_value:'I made time to read this week.'})).ok()).toBe(true)
+    }
+    const aJourney=await (await post(a,'journey',{p_match:matched.match_id})).json()
+    expect((await post(a,'progress',{p_match:matched.match_id,p_step:'scenario',p_value:aJourney.options[0]})).ok()).toBe(true)
+    const bProgress=await (await post(b,'journey',{p_match:matched.match_id})).json()
+    expect(bProgress.their_answer).toBeNull()
+    expect((await post(b,'progress',{p_match:matched.match_id,p_step:'scenario',p_value:aJourney.options[1]})).ok()).toBe(true)
+    const partnerPortrait='/api/photo/'+bMe.id+'?match='+matched.match_id
+    expect((await a.request.get(partnerPortrait)).status()).toBe(404)
+    expect((await post(a,'progress',{p_match:matched.match_id,p_step:'photo',p_value:'yes',p_photo_version:aJourney.own_photo_version})).ok()).toBe(true)
+    expect((await a.request.get(partnerPortrait)).status()).toBe(404)
+    expect((await post(b,'progress',{p_match:matched.match_id,p_step:'photo',p_value:'yes',p_photo_version:bProgress.own_photo_version})).ok()).toBe(true)
+    expect((await a.request.get(partnerPortrait)).status()).toBe(200)
+    expect((await post(a,'progress',{p_match:matched.match_id,p_step:'photo',p_value:'no'})).ok()).toBe(true)
+    expect((await a.request.get(partnerPortrait)).status()).toBe(404)
     let subscribed=false
     b.on('websocket',socket=>socket.on('framereceived',frame=>{
       if (frame.payload.toString().includes('postgres_changes')&&frame.payload.toString().includes('"status":"ok"')) subscribed=true
@@ -136,6 +153,10 @@ test('tests private admission, independent matching and beta boundaries',async({
       return (await clientCache.keys()).map(item=>new URL(item.url).pathname).sort()
     })).toEqual(['/beta-offline.html','/unfold-192.png'])
 
+    expect((await post(a,'beta-suspend',{p_member:bMe.id,p_suspended:true})).status()).toBe(403)
+    expect((await post(admin,'beta-suspend',{p_member:bMe.id,p_suspended:true})).ok()).toBe(true)
+    expect((await post(b,'beta-typing',{p_match:matched.match_id})).status()).toBe(403)
+    expect((await post(admin,'beta-suspend',{p_member:bMe.id,p_suspended:false})).ok()).toBe(true)
     expect((await post(a,'logout')).ok()).toBe(true)
     const signed=await post(a,'login',{email:accounts[0].email,password})
     expect(signed.ok()).toBe(true)

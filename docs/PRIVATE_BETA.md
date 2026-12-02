@@ -1,0 +1,31 @@
+# UNFOLD private beta
+
+The `unfold-v2-beta` branch contains the beta. The evaluator remains on `main` with its separate Supabase project and production alias. The annotated tags `elitmus-evaluator-verified` and `elitmus-evaluator-production` preserve the prior verified release and the deployed redesign.
+
+## Operator workflow
+
+1. Use a **fresh, independently budgeted Supabase project**, with signup and anonymous sign-ins disabled. Configure the email/password provider, the exact beta Site URL, and the beta origin's `/auth/callback` and `/auth/callback?next=reset-password` allowlist entries. Keep the evaluator project out of the Vercel beta environment.
+2. Apply the branch migrations in order. For a disposable local environment, start the Supabase stack from this checkout and copy its local settings into the ignored `.env.local`. Use Node 24 and run `npm ci`.
+3. Set `NEXT_PUBLIC_UNFOLD_BETA=true`, `NEXT_PUBLIC_ENABLE_DEMO=false`, the proper Supabase API URL, publishable key, and server-only secret key. Set `APP_ORIGIN` to the beta origin and `SUPABASE_BETA_PROJECT_REF` to the independent hosted project reference. For the operator command only, configure `SUPABASE_DB_URL` for the same project with certificate and hostname validation using `sslmode=verify-full`. Keep the DB URL out of the application runtime.
+4. With the new project's empty Auth store, run `node --env-file=.env.local --import tsx scripts/bootstrap-beta.ts YOUR_ADMIN_EMAIL ABSOLUTE_PRIVATE_FILE_PATH`. The command activates the database gate and writes one bootstrap code to a new owner-only file. It rejects an already populated database. If you lose the bootstrap code, an operator with database access must reissue the administrator invitation privately.
+5. Redeem that code with the administrator email through `/register`. Open `/admin`, create an invitation for an adult who agrees to participate, and deliver the code only to the specific email address named on the invitation. Share the beta's `/register` URL separately. A code is an email-possession credential and expires after 48 hours or its first successful use. The operator must actually deliver it to that mailbox for redemption to demonstrate possession. Never publish the code or collect a friend's password. Instruct users to decline if the invitation reaches an unexpected address.
+6. Members select their own password, declare adulthood and accept the policies. They can opt into discovery during onboarding or later in Settings. They remove their accounts through Settings using the existing confirmation control. Beta admins can revoke invitations, review reports, suspend or restore members, and grant or revoke complimentary Plus. Restored members can re-enable discovery themselves.
+7. For automated recovery email, configure authorized SMTP in Supabase and verify delivery and the callback with an authorized test address. Set `BETA_SMTP_CONFIGURED=true` only after that verification. Manual invitation delivery supports joining without SMTP. When recovery mail is unavailable, members see an explicit support notice. Offer feedback via the private invitation channel or a configured `SUPPORT_EMAIL`.
+
+## Optional live generation
+
+Studio provides Muse (profile wording), Connect (derived compatibility explanations), Spark (conversation themes), and Moments (general public activity ideas). Drafts are editable and require a person to review and use them. The output displays its source. The existing deterministic score and match rules control discovery.
+
+To enable Gemini, use a Gemini API project with billing disabled and the verified Free tier. Set `BETA_AI_PROVIDER=gemini`, `BETA_AI_NO_BILLING=true`, `GEMINI_MODEL=gemini-3.1-flash-lite`, and store `GEMINI_API_KEY` as a server-only secret. The adapter also accepts `gemini-2.5-flash-lite` while available on the Free tier. Confirm model availability in the target account before activation. Keep consent unchecked by default. Provider requests carry selected catalog values or derived compatibility factors only. The database reserves up to four requests per account per UTC day and 30 across the project. Timeouts, invalid responses and exhausted quotas fall back to labelled rules. Free-tier inputs and outputs may be used by Google to improve its products. [Model and tier pricing](https://ai.google.dev/gemini-api/docs/pricing) · [Gemini API terms](https://ai.google.dev/gemini-api/terms)
+
+## Mobile and safety
+
+Use the browser’s install control or the beta’s install button when offered. On iOS, Safari users can use **Share → Add to Home Screen** where supported. The worker caches the public offline page and its icon. Authenticated navigation always goes to the network. No chat, API result, or photo is saved to service worker caches.
+
+The private gallery supports up to four still images. It is visible only to its owner. The designated primary portrait still uses the original two-party consent and version check. Profile bio is a private draft. A member may choose what to publish in the existing profile prompt. Typing status expires within seven seconds and uses participant-filtered Realtime database events. Read indicators use the existing message-history position. Browser push and device-level delivery receipts are outside this beta. The current matching form still uses the established gender and mutual preference choices.
+
+Before inviting people, review applicability and phased requirements of India's data-protection rules, identify the operator and grievance contact, and establish retention and incident handling. Age eligibility is self-declared. The safety page provides practical meeting guidance. The app does not certify anyone's identity, and general activity ideas do not provide venue verification. [Privacy review](PRIVACY_AND_LEGAL.md)
+
+## Test scope
+
+The branch's Private beta checks start a fresh Supabase database and use independent synthetic accounts. The ordinary Quality checks keep the existing evaluator suite separate from beta admission tests. The repository's form submission remains a separate assignment artifact.

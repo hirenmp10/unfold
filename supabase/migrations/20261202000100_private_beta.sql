@@ -303,3 +303,26 @@ revoke all on function public.u_beta_gallery_list(),public.u_beta_gallery_has(uu
   from public,anon,authenticated;
 grant execute on function public.u_beta_gallery_list(),public.u_beta_gallery_has(uuid) to authenticated;
 grant execute on function public.u_beta_gallery_write(uuid,uuid,boolean) to service_role;
+
+create table unfold_private.beta_staff_actions (
+  id bigint generated always as identity primary key,
+  actor uuid references auth.users(id) on delete set null,
+  subject uuid references auth.users(id) on delete set null,
+  action text not null check(action in ('suspend','restore')),
+  acted_at timestamptz not null default now()
+);
+alter table unfold_private.beta_staff_actions enable row level security;
+
+create function public.u_beta_suspend(p_member uuid,p_suspended boolean) returns void
+language plpgsql security definer set search_path=pg_catalog,pg_temp as $$
+declare staff public.profiles := unfold_private.beta_actor(true);
+begin
+  update public.profiles p set suspended=p_suspended,discovery=false,updated_at=now()
+    where p.id=p_member and not p.moderator and not p.deleting and not p.is_demo
+      and exists(select from unfold_private.beta_entitlements where user_id=p.id);
+  if not found then raise exception 'Member unavailable' using errcode='42501'; end if;
+  insert into unfold_private.beta_staff_actions(actor,subject,action)
+    values(staff.id,p_member,case when p_suspended then 'suspend' else 'restore' end);
+end $$;
+revoke all on function public.u_beta_suspend(uuid,boolean) from public,anon,authenticated;
+grant execute on function public.u_beta_suspend(uuid,boolean) to authenticated;

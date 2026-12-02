@@ -43,6 +43,7 @@ export const operations = {
   'beta-admin': z.object({}),
   'beta-invite-create': z.object({email}),
   'beta-invite-revoke': z.object({p_id:id}),
+  'beta-suspend': z.object({p_member:id,p_suspended:z.boolean()}),
   'beta-entitlement': z.object({p_member:id,p_enabled:z.boolean()}),
   'beta-bio': z.object({p_body:z.string().trim().max(450).optional()}),
   login: z.object({ email, password }),

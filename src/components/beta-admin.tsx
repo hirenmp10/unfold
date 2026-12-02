@@ -49,10 +49,16 @@ export function BetaAdmin({initial}:{initial:BetaAdminData}) {
       {data.members.length===0&&<p>No member accounts yet.</p>}
       {data.members.map(member=><div className="list-row" key={member.id}>
         <span><strong>{member.name??'Onboarding'}</strong><p>{member.suspended?'Suspended':member.complimentary?'Complimentary Plus':'Standard access'}</p></span>
-        <Button type="button" variant="outline" size="small" disabled={busy} onClick={()=>void act(async()=>{
-          await api('beta-entitlement',{p_member:member.id,p_enabled:!member.complimentary})
-          await refresh()
-        },'Entitlement updated.')}>{member.complimentary?'Remove Plus':'Grant Plus'}</Button>
+        <div className="row-actions">
+          <Button type="button" variant="outline" size="small" disabled={busy} onClick={()=>void act(async()=>{
+            await api('beta-entitlement',{p_member:member.id,p_enabled:!member.complimentary})
+            await refresh()
+          },'Entitlement updated.')}>{member.complimentary?'Remove Plus':'Grant Plus'}</Button>
+          <Button type="button" variant={member.suspended?'outline':'danger'} size="small" disabled={busy} onClick={()=>void act(async()=>{
+            await api('beta-suspend',{p_member:member.id,p_suspended:!member.suspended})
+            await refresh()
+          },'Account access updated.')}>{member.suspended?'Restore account':'Suspend account'}</Button>
+        </div>
       </div>)}
     </div>
     <p>Provider requests today (UTC) <strong>{data.ai_used} / 30</strong></p>
