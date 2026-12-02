@@ -9,7 +9,7 @@
 | Live application URL | [Vercel production](https://unfold-azure-one.vercel.app/demo), public evaluator entry verified |
 | GitHub repository URL | [hirenmp10/unfold](https://github.com/hirenmp10/unfold) |
 | Supabase evaluator environment | Eight migrations verified, RLS on 18 public tables, 22 private portraits, 23 fictional accounts and messages in the Realtime publication. Provider signup and anonymous sign-ins disabled. Email sign-in, production Site URL and both callback destinations verified. |
-| Hosted smoke checks | Four Chromium tests passed, including the two-user journey, private media, Realtime and moderation. [Hosted run](https://github.com/hirenmp10/unfold/actions/runs/46820672752) |
+| Hosted smoke checks | Five Chromium tests passed, including the two-user journey, private media, Realtime, moderation, and a four-width responsive review. [Hosted run](https://github.com/hirenmp10/unfold/actions/runs/46862649848) |
 | Submission readiness | Hosted evaluator walkthrough and provider Auth settings verified. Review the form before submitting. |
 
 ## Problem and differentiator
