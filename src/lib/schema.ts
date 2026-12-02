@@ -37,6 +37,8 @@ export const profile = z.object({
 export const operations = {
   'beta-assistant': assistantInput,
   'beta-notices': z.object({}),
+  'beta-gallery-list': z.object({}),
+  'beta-typing': z.object({p_match:id}),
   'beta-notice-read': z.object({p_match:id,p_kind:z.enum(['match','scenario'])}),
   'beta-admin': z.object({}),
   'beta-invite-create': z.object({email}),

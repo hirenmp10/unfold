@@ -10,8 +10,9 @@ import { ProfileEditor } from '@/components/profile'
 import { Moderation,Premium,Settings } from '@/components/settings'
 import { BetaAdmin,type BetaAdminData } from '@/components/beta-admin'
 import { BetaNotifications,BetaStudio } from '@/components/beta-tools'
-import { BetaBio } from '@/components/beta-profile'
+import { BetaBio,BetaGallery } from '@/components/beta-profile'
 import { betaEnabled } from '@/lib/beta'
+import { geminiConfigured } from '@/services/beta-ai'
 import { betaRecovery } from '@/services/beta-config'
 import { AppShell } from '@/components/shell'
 import { Button } from '@/components/ui/button'
@@ -54,7 +55,7 @@ export default async function Page({params,searchParams}:Props) {
   switch(page) {
     case 'studio': {
       const [recs,plus]=await Promise.all([query<Recommendation[]>(db,'u_discover'),query<boolean>(db,'u_beta_plus')])
-      content=<BetaStudio suggested={recs.map(({id,name})=>({id,name}))} plus={plus}/>
+      content=<BetaStudio suggested={recs.map(({id,name})=>({id,name}))} plus={plus} providerReady={geminiConfigured()}/>
       break
     }
     case 'notifications': content=<BetaNotifications initial={await query(db,'u_beta_notices')} enabled={member.notifications}/>;break
@@ -71,7 +72,7 @@ export default async function Page({params,searchParams}:Props) {
       break
     }
     case 'onboarding': case 'profile':
-      content=<div className="section-stack"><ProfileEditor member={member} editing={page==='profile'}/>{betaEnabled&&page==='profile'&&<BetaBio initial={await query<string>(db,'u_beta_bio')}/>}</div>;break
+      content=<div className="section-stack"><ProfileEditor member={member} editing={page==='profile'}/>{betaEnabled&&page==='profile'&&<><BetaBio initial={await query<string>(db,'u_beta_bio')}/><BetaGallery initial={await query<string[]>(db,'u_beta_gallery_list')}/></>}</div>;break
     case 'settings': content=<Settings initial={member} initialBlocks={member.deleting||member.suspended?[]:await query<Person[]>(db,'u_blocks')}/>;break
     case 'premium':
       content=betaEnabled?<section className="section-stack form-width"><h1>UNFOLD Plus.</h1><div className="panel">

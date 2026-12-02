@@ -35,6 +35,8 @@ function freeGemini():AssistantProvider|null {
   }}
 }
 
+export const geminiConfigured=()=>Boolean(freeGemini())
+
 export async function betaAssistant(db:Awaited<ReturnType<typeof session>>,member:string,payload:unknown):Promise<AssistantResult> {
   const input=assistantInput.parse(payload)
   const access=await db.rpc('u_beta_plus')

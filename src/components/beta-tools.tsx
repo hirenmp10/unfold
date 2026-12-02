@@ -16,7 +16,7 @@ const tools=[
   {value:'moments',name:'Moments',help:'Explore public date activity ideas. Venue details are unverified.',icon:CalendarHeart},
 ] as const
 
-export function BetaStudio({suggested,plus}:{suggested:{id:string;name:string}[];plus:boolean}) {
+export function BetaStudio({suggested,plus,providerReady}:{suggested:{id:string;name:string}[];plus:boolean;providerReady:boolean}) {
   const [tool,setTool]=useState<(typeof tools)[number]['value']>('muse')
   const [result,setResult]=useState<AssistantResult|null>(null)
   const {act,busy,notice}=useFeedback()
@@ -43,10 +43,11 @@ export function BetaStudio({suggested,plus}:{suggested:{id:string;name:string}[]
           {tool==='spark'&&<Choice label="Conversation theme" name="theme" values={themes}/>}
           {tool==='moments'&&<><Choice label="City" name="city" values={cities}/><Choice label="Budget" name="budget" values={budgets}/></>}
           {tool==='connect'&&<label>Recommendation<select name="recommendation">{suggested.map(person=><option key={person.id} value={person.id}>{person.name}</option>)}</select></label>}
-          {plus&&<label className="check-label">
+          {plus&&providerReady&&<label className="check-label">
             <input type="checkbox" name="useProvider"/>
             <span>Allow Gemini to process the selected options or derived compatibility factors for this request. Google’s free service may use submitted input and outputs to improve its products. We send only the listed options or factors.</span>
           </label>}
+          {!providerReady&&<p>Rule-based suggestions are available. Live generation requires an approved provider.</p>}
           <Button type="submit" disabled={busy}>{busy?'Preparing suggestions…':'Get suggestions'}</Button>
         </form>}
       <Feedback notice={notice}/>

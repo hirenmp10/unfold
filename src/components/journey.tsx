@@ -5,6 +5,7 @@ import { useCallback,useEffect,useRef,useState,type FormEvent } from 'react'
 import { Check, Heart, LockKeyhole, MessageCircle, RefreshCw, Sparkles } from 'lucide-react'
 import { motion,useReducedMotion } from 'motion/react'
 import type { RealtimeChannel } from '@supabase/supabase-js'
+import { betaEnabled } from '@/lib/beta'
 import { api,ApiError,realtimeClient } from '@/lib/browser'
 import type { Connection,Journey,Message } from '@/lib/model'
 import { icebreaker } from '@/lib/options'
@@ -155,6 +156,14 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
   const [unavailable,setUnavailable]=useState(false)
   const [reported,setReported]=useState<number>()
   const [draft,setDraft]=useState('')
+  const [otherTyping,setOtherTyping]=useState(false)
+  const lastPulse=useRef(0)
+  function changeDraft(text:string) {
+    setDraft(text)
+    if (!betaEnabled||!text.trim()||Date.now()-lastPulse.current<2500) return
+    lastPulse.current=Date.now()
+    void api('beta-typing',{p_match:match}).catch(()=>{})
+  }
   const pendingSend=useRef<{id:string;body:string}|undefined>(undefined)
   const {act,busy,notice}=useFeedback()
   const history=useRef<HTMLDivElement>(null)
@@ -194,6 +203,7 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
     const db=realtimeClient()
     let subscription:RealtimeChannel|undefined
     let disposed=false
+    let typingTimer:number|undefined
     if (db) {
       void (async()=>{
         // The subscriber needs an authenticated token before it joins the RLS-filtered publication.
@@ -201,18 +211,32 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
         if (disposed||!session) return
         await db.realtime.setAuth(session.access_token)
         if (disposed) return
-        subscription=db.channel(`connection-${match}`)
-          .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:`match_id=eq.${match}`},update)
-          .subscribe()
+        const channel=db.channel(`connection-${match}`)
+          .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:`match_id=eq.${match}`},()=>{
+            setOtherTyping(false)
+            update()
+          })
+        if (betaEnabled) {
+          channel.on('postgres_changes',{event:'*',schema:'public',table:'beta_typing',filter:`match_id=eq.${match}`},event=>{
+            if (disposed||revoked.current||!('user_id' in event.new)||event.new.user_id!==other) return
+            const remaining=7000-(Date.now()-Date.parse(event.new.pulse_at))
+            if (!Number.isFinite(remaining)||remaining<=0) return
+            window.clearTimeout(typingTimer)
+            setOtherTyping(true)
+            typingTimer=window.setTimeout(()=>setOtherTyping(false),Math.min(remaining,7000))
+          })
+        }
+        subscription=channel.subscribe()
       })().catch(()=>{})
     }
     const timer=window.setInterval(()=>{if (!document.hidden) update()},6000)
     return ()=>{
       disposed=true
       window.clearInterval(timer)
+      window.clearTimeout(typingTimer)
       if(db&&subscription) void db.removeChannel(subscription)
     }
-  },[match,refresh])
+  },[match,other,refresh])
 
   const latest=messages.at(-1)?.id
   useEffect(()=>{
@@ -262,8 +286,9 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
           <Button type="button" size="small" variant="outline" disabled={busy} onClick={()=>void act(refresh)}>Retry loading messages</Button>:
           <div className="chat-skeleton" aria-hidden="true"><div className="skeleton"/><div className="skeleton"/></div>):messages.length===0?<p className="chat-empty">Start with a message about something you have in common.</p>:messages.map(message=><div className={message.sender===me?'message mine':'message'} data-latest={message.id===latest} key={message.id}><p>{message.body}</p><small><time dateTime={message.created_at}>{new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata'}).format(new Date(message.created_at))}</time>{message.sender===other&&<button type="button" onClick={()=>setReported(message.id)}>Report message</button>}</small></div>)}
       </div>
+      {betaEnabled&&otherTyping&&<p className="inline-status" role="status">{name} is typing…</p>}
       {reported&&<div><SafetyActions key={reported} message={reported} target={other}/><Button size="small" type="button" variant="ghost" onClick={()=>setReported(undefined)}>Close message report</Button></div>}
-      <form className="form-stack chat-composer" onSubmit={send}><label>Message<textarea disabled={busy} value={draft} onChange={event=>setDraft(event.target.value)} maxLength={1500} required/></label><Button type="submit" disabled={initial||busy||!draft.trim()}>Send message</Button></form>
+      <form className="form-stack chat-composer" onSubmit={send}><label>Message<textarea disabled={busy} value={draft} onChange={event=>changeDraft(event.target.value)} maxLength={1500} required/></label><Button type="submit" disabled={initial||busy||!draft.trim()}>Send message</Button></form>
     </>}
     <Feedback notice={notice}/>
   </section>

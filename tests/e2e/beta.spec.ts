@@ -77,6 +77,17 @@ test('tests private admission, independent matching and beta boundaries',async({
     expect(await (await post(a,'beta-bio')).json()).toBe('A private beta bio.')
     expect(await (await post(b,'beta-bio')).json()).toBe('')
 
+    const portrait=await readFile('public/cafe.webp')
+    const upload=await a.request.post('/api/gallery',{headers:{Origin:origin,'Content-Type':'image/webp'},data:portrait})
+    expect(upload.status(),await upload.text()).toBe(201)
+    const galleryId=(await upload.json()).id as string
+    const ownPhoto=await a.request.get('/api/gallery/'+galleryId)
+    expect(ownPhoto.status()).toBe(200)
+    expect(ownPhoto.headers()['cache-control']).toContain('no-store')
+    expect((await b.request.get('/api/gallery/'+galleryId)).status()).toBe(404)
+    expect((await a.request.delete('/api/gallery/'+galleryId,{headers:{Origin:origin}})).ok()).toBe(true)
+    expect((await a.request.get('/api/gallery/'+galleryId)).status()).toBe(404)
+
     const aMe=await (await post(a,'me')).json()
     const bMe=await (await post(b,'me')).json()
     const [aSet,bSet]=await Promise.all([post(a,'discover').then(r=>r.json()),post(b,'discover').then(r=>r.json())])
@@ -103,6 +114,19 @@ test('tests private admission, independent matching and beta boundaries',async({
     expect(notices).toContainEqual(expect.objectContaining({match:matched.match_id,kind:'match',seen:false}))
     expect((await post(a,'beta-notice-read',{p_match:matched.match_id,p_kind:'match'})).ok()).toBe(true)
     expect(await (await post(a,'beta-notices')).json()).toContainEqual(expect.objectContaining({match:matched.match_id,seen:true}))
+
+    for(const person of [a,b]) expect((await post(person,'progress',{p_match:matched.match_id,p_step:'skip'})).ok()).toBe(true)
+    let subscribed=false
+    b.on('websocket',socket=>socket.on('framereceived',frame=>{
+      if (frame.payload.toString().includes('postgres_changes')&&frame.payload.toString().includes('"status":"ok"')) subscribed=true
+    }))
+    await a.goto('/messages?match='+matched.match_id)
+    await b.goto('/messages?match='+matched.match_id)
+    await expect.poll(()=>subscribed).toBe(true)
+    await a.getByLabel('Message',{exact:true}).fill('A delivery test from the private beta.')
+    await expect(b.getByText('Ira is typing…')).toBeVisible()
+    await a.getByRole('button',{name:'Send message'}).click()
+    await expect(b.getByRole('log').getByText('A delivery test from the private beta.')).toBeVisible()
 
     const manifest=await a.request.get('/manifest.webmanifest')
     expect((await manifest.json()).display).toBe('standalone')

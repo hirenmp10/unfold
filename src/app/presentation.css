@@ -530,3 +530,6 @@ input:not([type=checkbox],[type=radio],[type=range]), select, textarea {
 
 .beta-offline { background:var(--plum);color:var(--on-plum);text-align:center;padding:8px }
 .beta-install { position:fixed;z-index:16;inset:auto 16px max(128px,env(safe-area-inset-bottom)) auto;box-shadow:var(--lift) }
+
+.beta-gallery { display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin-top:14px }
+.beta-gallery figure { display:grid;justify-items:start;gap:8px }

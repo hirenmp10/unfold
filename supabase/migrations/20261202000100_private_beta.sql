@@ -234,3 +234,72 @@ end $$;
 
 revoke all on function public.u_beta_notices(),public.u_beta_notice_read(uuid,text) from public,anon,authenticated,service_role;
 grant execute on function public.u_beta_notices(),public.u_beta_notice_read(uuid,text) to authenticated;
+
+create table public.beta_typing (
+  match_id uuid not null references public.matches(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  pulse_at timestamptz not null default clock_timestamp(),
+  primary key(match_id,user_id)
+);
+alter table public.beta_typing enable row level security;
+revoke all on public.beta_typing from public,anon,authenticated;
+grant select on public.beta_typing to authenticated;
+create policy beta_typing_read on public.beta_typing for select to authenticated
+using (pulse_at>clock_timestamp()-interval '7 seconds' and public.u_can_read_messages(match_id));
+alter publication supabase_realtime add table public.beta_typing;
+
+create function public.u_beta_typing(p_match uuid) returns void
+language plpgsql security definer set search_path=pg_catalog,pg_temp as $$
+declare member public.profiles := unfold_private.beta_actor(false);
+begin
+  perform unfold_private.connection(p_match,member.id);
+  if not unfold_private.chat_open(p_match) then return; end if;
+  insert into public.beta_typing(match_id,user_id) values(p_match,member.id)
+    on conflict(match_id,user_id) do update set pulse_at=clock_timestamp()
+    where beta_typing.pulse_at<clock_timestamp()-interval '2 seconds';
+end $$;
+revoke all on function public.u_beta_typing(uuid) from public,anon,authenticated;
+grant execute on function public.u_beta_typing(uuid) to authenticated;
+
+create table unfold_private.beta_gallery (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  id uuid not null,
+  created_at timestamptz not null default now(),
+  primary key(user_id,id)
+);
+alter table unfold_private.beta_gallery enable row level security;
+
+create function public.u_beta_gallery_list() returns jsonb
+language plpgsql stable security definer set search_path=pg_catalog,pg_temp as $$
+declare member public.profiles := unfold_private.beta_actor(false);
+begin
+  return coalesce((select jsonb_agg(id order by created_at desc) from unfold_private.beta_gallery where user_id=member.id),'[]'::jsonb);
+end $$;
+
+create function public.u_beta_gallery_has(p_id uuid) returns boolean
+language plpgsql stable security definer set search_path=pg_catalog,pg_temp as $$
+declare member public.profiles := unfold_private.beta_actor(false);
+begin
+  return exists(select from unfold_private.beta_gallery where user_id=member.id and id=p_id);
+end $$;
+
+create function public.u_beta_gallery_write(p_member uuid,p_id uuid,p_add boolean) returns void
+language plpgsql security definer set search_path=pg_catalog,pg_temp as $$
+begin
+  perform 1 from public.profiles where id=p_member and not deleting and not suspended
+    and not moderator and not is_demo and (select active from unfold_private.beta_state)
+    and exists(select from unfold_private.beta_entitlements where user_id=p_member) for update;
+  if not found then raise exception 'Account unavailable' using errcode='42501'; end if;
+  if p_add then
+    if (select count(*) from unfold_private.beta_gallery where user_id=p_member)>=4 then
+      raise exception 'The gallery can hold up to four photos.' using errcode='22023';
+    end if;
+    insert into unfold_private.beta_gallery(user_id,id) values(p_member,p_id);
+  else
+    delete from unfold_private.beta_gallery where user_id=p_member and id=p_id;
+  end if;
+end $$;
+revoke all on function public.u_beta_gallery_list(),public.u_beta_gallery_has(uuid),public.u_beta_gallery_write(uuid,uuid,boolean)
+  from public,anon,authenticated;
+grant execute on function public.u_beta_gallery_list(),public.u_beta_gallery_has(uuid) to authenticated;
+grant execute on function public.u_beta_gallery_write(uuid,uuid,boolean) to service_role;
