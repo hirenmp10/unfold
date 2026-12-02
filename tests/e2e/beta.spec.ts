@@ -18,6 +18,7 @@ test('tests private admission, independent matching and beta boundaries',async({
   const code=(await readFile(process.env.E2E_BETA_ADMIN_CODE_FILE!,'utf8')).trim()
   const direct=createClient(authUrl,publicKey,{auth:{persistSession:false,autoRefreshToken:false}})
   const origin=new URL(baseURL!).origin
+  const capture=process.env.E2E_BETA_SCREENSHOTS
   expect(['localhost','127.0.0.1'].includes(new URL(authUrl).hostname)).toBe(true)
   expect(['localhost','127.0.0.1'].includes(new URL(origin).hostname)).toBe(true)
 
@@ -26,6 +27,10 @@ test('tests private admission, independent matching and beta boundaries',async({
   expect(denied.error).not.toBeNull()
 
   await admin.goto('/register')
+  if (capture) {
+    await admin.evaluate(()=>document.fonts.ready)
+    await admin.screenshot({path:join(capture,'invite-registration.png')})
+  }
   const registration=await post(admin,'register',{email:'beta-admin@example.com',password,...adults,invitation:code})
   expect(registration.ok(),await registration.text()).toBe(true)
   await admin.goto('/admin')
@@ -93,11 +98,17 @@ test('tests private admission, independent matching and beta boundaries',async({
     const [aSet,bSet]=await Promise.all([post(a,'discover').then(r=>r.json()),post(b,'discover').then(r=>r.json())])
     expect(aSet.map((member:{id:string})=>member.id)).toEqual([bMe.id])
     expect(bSet.map((member:{id:string})=>member.id)).toEqual([aMe.id])
+    if (capture) {
+      await b.goto('/discover')
+      await expect(b.getByRole('article',{name:'Ira'})).toBeVisible()
+      await b.evaluate(()=>document.fonts.ready)
+      await b.screenshot({path:join(capture,'compatibility-desktop.png')})
+    }
     await a.goto('/studio')
     expect(await a.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
     await a.getByRole('button',{name:'Get suggestions'}).click()
     await expect(a.getByRole('heading',{name:'Rule-based suggestions'})).toBeVisible()
-    if (process.env.E2E_BETA_SCREENSHOTS) await a.screenshot({path:join(process.env.E2E_BETA_SCREENSHOTS,'studio-mobile.png')})
+    if (capture) await a.screenshot({path:join(capture,'studio-mobile.png')})
     const connection=await post(a,'beta-assistant',{tool:'connect',recommendation:bMe.id,useProvider:false})
     expect(connection.ok(),await connection.text()).toBe(true)
     const reserve=await Promise.all(Array.from({length:6},()=>service.rpc('u_beta_ai_reserve',{p_member:aMe.id})))

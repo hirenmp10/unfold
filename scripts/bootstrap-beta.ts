@@ -29,7 +29,7 @@ async function main() {
       (select count(*) from auth.users)::int as identities,
       (select count(*) from unfold_private.beta_invites)::int as invitations
       from unfold_private.beta_state`)
-    if (!state||state.active||state.identities||state.invitations) throw new Error('The database must be fresh and empty.')
+    if (!state||state.identities||state.invitations) throw new Error('The database must be fresh and empty.')
     const code=randomBytes(32).toString('base64url')
     await connection.query('update unfold_private.beta_state set active=true')
     await connection.query(`insert into unfold_private.beta_invites(email,digest,expires_at,administrator)

@@ -16,8 +16,8 @@ interface AssistantProvider {
   generate(task:string,facts:Record<string,unknown>):Promise<string[]>
 }
 
-function freeGemini():AssistantProvider|null {
-  const {BETA_AI_PROVIDER:provider,BETA_AI_NO_BILLING:free,GEMINI_API_KEY:key,GEMINI_MODEL:model}=process.env
+export function freeGemini(env:Record<string,string|undefined>=process.env):AssistantProvider|null {
+  const {BETA_AI_PROVIDER:provider,BETA_AI_NO_BILLING:free,GEMINI_API_KEY:key,GEMINI_MODEL:model}=env
   if (provider!=='gemini' || free!=='true' || !key || !model || !approvedModels.has(model)) return null
   return {async generate(task,facts) {
     const response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{

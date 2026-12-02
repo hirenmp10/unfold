@@ -34,6 +34,20 @@ export function deploymentIssues(env, hosted) {
   if (!/^sb_secret_[A-Za-z0-9_-]+$/.test(privateKey) && roleOf(privateKey) !== 'service_role') {
     issues.push('SUPABASE_SERVICE_ROLE_KEY must be a server-only secret or legacy service_role key.')
   }
+  if (env.NEXT_PUBLIC_UNFOLD_BETA === 'true') {
+    if (env.NEXT_PUBLIC_ENABLE_DEMO !== 'false' || env.NEXT_PUBLIC_EVALUATOR_ONLY === 'true') {
+      issues.push('The beta must turn off the evaluator and demo entry points.')
+    }
+    const ref=env.SUPABASE_BETA_PROJECT_REF
+    if (hosted && (!ref || !/^[a-z0-9]{20}$/.test(ref) || ref==='psjxbupmotlqzqqqysso' ||
+        supabase?.origin!==`https://${ref}.supabase.co` || app?.hostname==='unfold-azure-one.vercel.app')) {
+      issues.push('Deploy the beta to an independent origin and Supabase project.')
+    }
+    if (env.BETA_AI_PROVIDER && (env.BETA_AI_PROVIDER!=='gemini' || env.BETA_AI_NO_BILLING!=='true' ||
+        !env.GEMINI_API_KEY || !['gemini-3.1-flash-lite','gemini-2.5-flash-lite'].includes(env.GEMINI_MODEL))) {
+      issues.push('Live Gemini needs a supported model, server-only key, and an explicitly verified no-billing setup.')
+    }
+  }
   if (!['true', 'false'].includes(env.NEXT_PUBLIC_ENABLE_DEMO)) {
     issues.push('NEXT_PUBLIC_ENABLE_DEMO must be true or false.')
   }

@@ -12,6 +12,10 @@ Captured on the live deployment during the hosted Chromium run. Discovery uses f
 
 [Mobile landing](docs/screenshots/mobile.webp) · [Discovery](docs/screenshots/discover.webp) · [Mobile journey](docs/screenshots/journey-mobile.webp) · [Before and after gallery](docs/UI_REDESIGN.md)
 
+## Private beta branch
+
+For the isolated invitation workflow, provider settings, test scope and deployment status, see the [private beta operations guide](docs/PRIVATE_BETA.md). The public demo link below belongs to the evaluator release.
+
 ## Run locally
 
 Use Node.js 24, npm, Docker and the PostgreSQL client for SQL tests.

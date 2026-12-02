@@ -29,3 +29,11 @@ Before inviting people, review applicability and phased requirements of India's 
 ## Test scope
 
 The branch's Private beta checks start a fresh Supabase database and use independent synthetic accounts. The ordinary Quality checks keep the existing evaluator suite separate from beta admission tests. The repository's form submission remains a separate assignment artifact.
+
+## Provisioned environments
+
+The isolated [Mumbai Supabase project](https://supabase.com/dashboard/project/smegzyukvvngrnnzqeai) has nine applied migrations, an active database invitation gate, RLS on all 19 public app tables, a private bucket, and zero identities. Its [separate Vercel project](https://vercel.com/hirenmp10-2887/unfold-v2-beta) has the beta origin and public variables configured for Node 24. Its first deployment requires a sensitive `SUPABASE_SERVICE_ROLE_KEY` from that beta project, entered directly in Vercel Production settings. The connected tools return publishable keys only. The console must also save the beta Auth settings described above. The Vercel domain is reserved for this project and does not yet serve a verified beta.
+
+The provider-recorded migration timestamps differ from the repository prefixes. The cloud project was initialized with the repository SQL through the connector. Inspect the ledger before using a second migration mechanism. No fixture seeding or evaluator reset runs against this database.
+
+[Studio capture from the disposable beta test](screenshots/beta-studio-mobile.webp)
