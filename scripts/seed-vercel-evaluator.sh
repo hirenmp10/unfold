@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run once as a Vercel deployment build-command override on the evaluator project.
+# Run as a one-off Vercel deployment build-command override on the evaluator project.
 set -eu
 
 test "${VERCEL_ENV:-}" = production
@@ -24,5 +24,10 @@ SUPABASE_DB_URL="$(node -e '
   } catch { process.exit(1) }
 ')"
 export SUPABASE_DB_URL
-npm run seed:demo
+case "${1:-seed}" in
+  seed) npm run seed:demo ;;
+  verify) ;;
+  reset-journey) npm run seed:demo -- --reset-journey ;;
+  *) echo 'Use seed, verify, or reset-journey.' >&2; exit 1 ;;
+esac
 npm run verify:evaluator

@@ -1,0 +1,46 @@
+name: Hosted evaluator
+on:
+  workflow_dispatch:
+    inputs:
+      project_ref:
+        description: Dedicated Supabase evaluator project reference
+        required: true
+        type: string
+      publishable_key:
+        description: Public Supabase publishable key
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hosted-evaluator
+  cancel-in-progress: false
+
+jobs:
+  evaluator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      E2E_BASE_URL: https://unfold-azure-one.vercel.app
+      SUPABASE_EVALUATION_PROJECT_REF: ${{ inputs.project_ref }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ inputs.publishable_key }}
+      E2E_SCREENSHOT_DIR: hosted-screenshots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Test the public evaluator environment
+        run: |
+          export NEXT_PUBLIC_SUPABASE_URL="https://${SUPABASE_EVALUATION_PROJECT_REF}.supabase.co"
+          npm run test:hosted
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hosted-evaluator-screenshots
+          path: hosted-screenshots/*.png

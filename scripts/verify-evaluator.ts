@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises'
+import { readFile,readdir } from 'node:fs/promises'
 import { Client } from 'pg'
 import { demoAccounts } from '../src/lib/options'
 import { verifyEvaluatorTarget } from './evaluator-target'
@@ -67,10 +67,19 @@ async function main() {
 
     const ledger=await database.query<{exists:boolean}>("select to_regclass('supabase_migrations.schema_migrations') is not null as exists")
     if (ledger.rows[0].exists) {
-      const files=await readdir(new URL('../supabase/migrations/',import.meta.url))
-      const expected=files.filter(file=>file.endsWith('.sql')).map(file=>file.split('_')[0])
-      const applied=await database.query<{version:string}>('select version from supabase_migrations.schema_migrations')
-      check(expected.every(version=>applied.rows.some(row=>row.version===version)),'Supabase migration ledger includes every repository migration')
+      const directory=new URL('../supabase/migrations/',import.meta.url)
+      const files=(await readdir(directory)).filter(file=>file.endsWith('.sql'))
+      const applied=await database.query<{version:string;name:string;statements:string[]}>(
+        'select version,name,statements from supabase_migrations.schema_migrations')
+      const verified=await Promise.all(files.map(async file=>{
+        const [version,...nameParts]=file.slice(0,-4).split('_')
+        if (applied.rows.some(row=>row.version===version)) return true
+        // The hosted connector records the application timestamp and stores the full SQL.
+        const source=(await readFile(new URL(file,directory),'utf8')).trimEnd()
+        return applied.rows.some(row=>row.name===nameParts.join('_') &&
+          row.statements?.length===1 && row.statements[0].trimEnd()===source)
+      }))
+      check(verified.every(Boolean),'Supabase migration ledger includes every repository migration')
     } else {
       const hostname=new URL(url).hostname
       if (!['localhost','127.0.0.1','[::1]'].includes(hostname)) throw new Error('The linked cloud migration ledger is missing.')
