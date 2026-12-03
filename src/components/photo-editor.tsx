@@ -84,7 +84,7 @@ export function PhotoEditor<T>({endpoint,label,button,onSaved}:{endpoint:string;
       const blob=await new Promise<Blob>((resolve,reject)=>final.toBlob(value=>{
         if(value&&formats.includes(value.type))resolve(value)
         else reject(new Error('This photo could not be compressed.'))
-      },'image/webp',.85))
+      },'image/jpeg',.85))
       upload.current=new AbortController()
       setProgress(0)
       try {

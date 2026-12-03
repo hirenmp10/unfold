@@ -161,11 +161,19 @@ test('tests private admission, independent matching and beta boundaries',async({
     await expect(a.getByRole('img',{name:'Cropped photo preview'})).toBeVisible()
     await a.getByLabel('Zoom').fill('1.6')
     await a.getByRole('button',{name:'Rotate 90°'}).click()
-    await a.route('**/api/gallery',route=>route.fulfill({
-      status:503,contentType:'application/json',body:JSON.stringify({error:'Synthetic temporary outage'}),
-    }),{times:1})
-    await a.getByRole('button',{name:'Save photo',exact:true}).click()
-    await expect(a.getByText('Upload interrupted.',{exact:false})).toBeVisible()
+    const editor=a.locator('.photo-edit-controls').filter({has:a.getByRole('img',{name:'Cropped photo preview'})})
+    await contextA.setOffline(true)
+    try {
+      await a.getByRole('button',{name:'Save photo',exact:true}).click()
+      await expect(a.getByText('Upload interrupted.',{exact:false})).toBeVisible({timeout:8000})
+    } catch (error) {
+      const feedback=await editor.getByRole('alert').allTextContents()
+      const saved=await a.getByText('Photo saved privately.').count()
+      console.log('Synthetic offline photo upload result',JSON.stringify({feedback,saved}))
+      throw error
+    } finally {
+      await contextA.setOffline(false)
+    }
     const galleryResponse=a.waitForResponse(response=>response.url().endsWith('/api/gallery')&&response.request().method()==='POST')
     await a.getByRole('button',{name:'Save photo',exact:true}).click()
     const upload=await galleryResponse
