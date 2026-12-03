@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+if [[ "${CODESPACES:-}" != true || -z "${CODESPACE_NAME:-}" || -z "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-}" ]]; then
+  echo 'Start this launcher in a fresh personal GitHub Codespace.'
+  exit 1
+fi
+
+for file in .env .env.local .env.production .env.production.local; do
+  if [[ -e "$file" ]]; then
+    echo 'Use a fresh checkout with no local or deployed environment files.'
+    exit 1
+  fi
+done
+
+docker info >/dev/null
+state=$(mktemp -d "${TMPDIR:-/tmp}/unfold-device-preview.XXXXXXXX")
+export UNFOLD_PREVIEW_ORIGIN="https://${CODESPACE_NAME}-3400.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}"
+export UNFOLD_PREVIEW_ACCESS_CODE
+UNFOLD_PREVIEW_ACCESS_CODE=$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))")
+printf '%s\n' "$UNFOLD_PREVIEW_ACCESS_CODE" > "$state/preview-access.txt"
+
+npm ci
+if npx supabase status >/dev/null 2>&1; then
+  echo 'A local Supabase stack already exists. Use a fresh Codespace for this preview.'
+  exit 1
+fi
+npx supabase start -x imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,studio
+npx supabase status -o env > "$state/supabase.env"
+# Read only the freshly generated connection for this Codespace.
+source "$state/supabase.env"
+if [[ "$API_URL" != 'http://127.0.0.1:54321' && "$API_URL" != 'http://localhost:54321' ]]; then
+  echo 'Unexpected Supabase endpoint. It must use the new loopback stack.'
+  exit 1
+fi
+if [[ "$DB_URL" != postgresql://*@127.0.0.1:54322/postgres && "$DB_URL" != postgresql://*@localhost:54322/postgres ]]; then
+  echo 'Unexpected database endpoint. It must use the new loopback stack.'
+  exit 1
+fi
+
+export NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-${ANON_KEY}}"
+export SUPABASE_SERVICE_ROLE_KEY="${SECRET_KEY:-${SERVICE_ROLE_KEY}}" SUPABASE_DB_URL="$DB_URL"
+export APP_ORIGIN=http://localhost:3000 NEXT_PUBLIC_UNFOLD_BETA=true NEXT_PUBLIC_ENABLE_DEMO=false NEXT_PUBLIC_EVALUATOR_ONLY=false
+export BETA_REGISTRATION_MODE=invite_only BETA_PUBLIC_REGISTRATION_APPROVED=false BETA_GOOGLE_ENABLED=false
+if [[ -n "${GEMINI_API_KEY:-}" && "${BETA_AI_NO_BILLING:-}" == true ]]; then
+  export BETA_AI_PROVIDER=gemini GEMINI_MODEL="${GEMINI_MODEL:-gemini-3.1-flash-lite}"
+else
+  export BETA_AI_PROVIDER= BETA_AI_NO_BILLING=false GEMINI_API_KEY= GEMINI_MODEL=
+fi
+export BETA_INVITE_MAIL_ENABLED=false BETA_SMTP_CONFIGURED=false BETA_TURNSTILE_SITE_KEY= BETA_TURNSTILE_SECRET_KEY=
+export PUSH_VAPID_SUBJECT="$UNFOLD_PREVIEW_ORIGIN" PUSH_VAPID_PUBLIC_KEY PUSH_VAPID_PRIVATE_KEY
+node --input-type=commonjs -e "const {publicKey,privateKey}=require('web-push').generateVAPIDKeys(); process.stdout.write('PUSH_VAPID_PUBLIC_KEY='+publicKey+'\\nPUSH_VAPID_PRIVATE_KEY='+privateKey+'\\n')" > "$state/vapid.env"
+source "$state/vapid.env"
+
+node --import tsx scripts/bootstrap-beta.ts synthetic-owner@example.com "$state/synthetic-owner-invite.txt"
+npm run build
+node node_modules/next/dist/bin/next start --hostname 127.0.0.1 > "$state/application.log" 2>&1 &
+app=$!
+trap 'kill "$app" 2>/dev/null || true' EXIT
+for attempt in {1..30}; do
+  if curl --silent --fail --output /dev/null http://localhost:3000/login; then break; fi
+  sleep 1
+done
+curl --silent --fail --output /dev/null http://localhost:3000/login
+node scripts/seed-protected-preview.mjs "$state"
+printf 'Private preview setup files are in %s\n' "$state"
+printf 'HTTPS origin after port 3400 is forwarded by Codespaces: %s\n' "$UNFOLD_PREVIEW_ORIGIN"
+node scripts/protected-preview.mjs

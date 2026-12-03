@@ -1,5 +1,7 @@
 # UNFOLD 2.1 controlled release verification
 
+The [preview and provider verification follow-up](UNFOLD_2_1_PREVIEW_HANDOFF.md) records the fixes, passing WebKit runs and current release gates.
+
 Verification uses isolated synthetic accounts and the optimized candidate build. The product source and migrations match application commit `d87666d0c8fb0d5780758a35dd388ef2c51c8fca`. The branch `unfold-v2.1-release-verification` adds browser verification, a Gemini test with a simulated response and this record. The existing production beta and eLitmus evaluator received read-only checks. Public registration stays invite-only. Additional expenditure was ₹0. [Verification source](https://github.com/hirenmp10/unfold/tree/unfold-v2.1-release-verification)
 
 **Production promotion is on hold.** The final candidate verification commit `3e1c582507fad545a2f7552e898df5e2fafa4b9c` passed the quality workflow. Its Linux WebKit release suite has an open quiet-hours checkpoint in both modes. Use the physical Safari procedure through a verified, protected preview to resolve that gate.

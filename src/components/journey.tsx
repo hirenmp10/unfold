@@ -177,6 +177,10 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
   const revoked=useRef(false)
   const typingTimer=useRef<number|undefined>(undefined)
   const typingRevision=useRef(0)
+  const discardTyping=useCallback(()=>{
+    typingRevision.current++
+    window.clearTimeout(typingTimer.current)
+  },[])
   const showTyping=useCallback((duration:number)=>{
     window.clearTimeout(typingTimer.current)
     const visible=!revoked.current&&Number.isFinite(duration)&&duration>0
@@ -203,7 +207,7 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
     try {
       let latest:Message[]
       if(betaEnabled){
-        const version=typingRevision.current
+        const version=++typingRevision.current
         const began=performance.now()
         const state=await api<{messages:Message[];typing_ms:number}>('beta-chat-snapshot',{p_match:match})
         latest=state.messages
@@ -256,13 +260,12 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
     return ()=>{
       disposed=true
       window.clearInterval(timer)
-      typingRevision.current++
-      window.clearTimeout(typingTimer.current)
+      discardTyping()
       window.removeEventListener('online',resume)
       document.removeEventListener('visibilitychange',resume)
       if(db&&subscription) void db.removeChannel(subscription)
     }
-  },[match,other,refresh,showTyping])
+  },[match,other,refresh,showTyping,discardTyping])
 
   const latest=messages.at(-1)?.id
   useEffect(()=>{
