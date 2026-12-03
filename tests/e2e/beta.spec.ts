@@ -115,8 +115,13 @@ test('tests private admission, independent matching and beta boundaries',async({
     await expect(a.getByRole('article',{name:'Avi'})).toBeVisible()
     await a.getByRole('link',{name:'UNFOLD home'}).first().click()
     await expect(a).toHaveURL(/\/home$/)
-    await a.goto('/')
-    await expect(a).toHaveURL(/\/home$/)
+    await expect(a.getByRole('heading',{name:'Hello, Ira.'})).toBeVisible()
+    const startup=await contextA.newPage()
+    try {
+      await startup.goto('/')
+      await expect(startup).toHaveURL(/\/home$/)
+      await expect(startup.getByRole('heading',{name:'Hello, Ira.'})).toBeVisible()
+    } finally {await startup.close()}
     const duplicate=await post(a,'register',{email:accounts[0].email,password,...adults,invitation:aCode})
     expect(duplicate.status()).toBe(400)
     expect((await post(a,'beta-admin')).status()).toBe(403)
@@ -184,16 +189,16 @@ test('tests private admission, independent matching and beta boundaries',async({
     expect(ownPhoto.headers()['cache-control']).toContain('no-store')
     expect((await b.request.get('/api/gallery/'+galleryId)).status()).toBe(404)
     await a.goto('/profile')
-    let interrupted=false
-    await a.route('**/api/gallery/'+galleryId+'*',async route=>{
-      if (!interrupted) {interrupted=true;await route.abort()}
-      else await route.continue()
-    })
-    await a.reload()
+    const galleryImage=a.getByRole('img',{name:'Private gallery photo 1'})
+    const decoded=()=>galleryImage.evaluate((image:HTMLImageElement)=>image.complete&&image.naturalWidth>0)
     await a.getByRole('heading',{name:'Private gallery'}).scrollIntoViewIfNeeded()
-    await expect.poll(()=>a.getByRole('img',{name:'Private gallery photo 1'}).evaluate((image:HTMLImageElement)=>image.complete&&image.naturalWidth>0),{timeout:10000}).toBe(true)
-    expect(interrupted).toBe(true)
-    await a.unroute('**/api/gallery/'+galleryId+'*')
+    await expect.poll(decoded,{timeout:10000}).toBe(true)
+    // Target a missing image once so each browser runs the real error and retry handlers.
+    await galleryImage.evaluate((image:HTMLImageElement)=>{
+      image.src='/api/gallery/00000000-0000-4000-8000-000000000000'
+    })
+    await expect(galleryImage).toHaveAttribute('src',/retry=1$/)
+    await expect.poll(decoded,{timeout:10000}).toBe(true)
     expect((await a.request.delete('/api/gallery/'+galleryId,{headers:{Origin:origin}})).ok()).toBe(true)
     expect((await a.request.get('/api/gallery/'+galleryId)).status()).toBe(404)
 
