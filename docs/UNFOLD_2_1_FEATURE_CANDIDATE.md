@@ -1,5 +1,7 @@
 # UNFOLD 2.1 feature candidate
 
+The separate [controlled release verification](UNFOLD_2_1_RELEASE_VERIFICATION.md) records follow-up WebKit, migration, provider and device checks.
+
 The candidate is on `unfold-v2.1-features`. Production continues to serve stability commit `770d173a87f03566a63a44a49c2b306e67085ce8`. The annotated rollback reference is `unfold-2.1-stability`. Candidate pushes are excluded from Vercel Git deployment. This work applied migrations and test writes to a disposable local Supabase stack. The public beta received read-only HTTP checks. The separate evaluator deployment was also checked with a public GET. [Public beta](https://unfold-v2-beta.vercel.app) · [Evaluator](https://unfold-azure-one.vercel.app/demo)
 
 ## Product and verification
