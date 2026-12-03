@@ -51,11 +51,21 @@ jobs:
       - name: Run independent network probe and release workflow in official WebKit container
         run: |
           image=mcr.microsoft.com/playwright:v1.65.1-noble
-          docker pull "$image"
-          docker run --rm --network host --ipc=host --init \
-            --mount "type=bind,source=$PWD,target=/checkout" \
-            --mount "type=bind,source=$RUNNER_TEMP/first-code,target=/first-code,readonly" \
-            --env-file .env.local -e E2E_BASE_URL=http://localhost:3000 \
-            -e E2E_BETA_ADMIN_CODE_FILE=/first-code -e E2E_BETA_RELEASE=true \
-            -e E2E_BROWSER=webkit -w /checkout "$image" \
-            npm run test:e2e -- browser-network.spec.ts beta-release.spec.ts --trace off
+          if docker pull "$image"; then
+            docker run --rm --network host --ipc=host --init \
+              --mount "type=bind,source=$PWD,target=/checkout" \
+              --mount "type=bind,source=$RUNNER_TEMP/first-code,target=/first-code,readonly" \
+              --env-file .env.local -e E2E_BASE_URL=http://localhost:3000 \
+              -e E2E_BETA_ADMIN_CODE_FILE=/first-code -e E2E_BETA_RELEASE=true \
+              -e E2E_BROWSER=webkit -w /checkout "$image" \
+              npm run test:e2e -- browser-network.spec.ts beta-release.spec.ts --trace off
+          else
+            echo "The matching official container is unavailable. Using Playwright's supported Ubuntu 24.04 install."
+            npx playwright install --with-deps webkit
+            set -a
+            source .env.local
+            set +a
+            E2E_BASE_URL=http://localhost:3000 E2E_BETA_ADMIN_CODE_FILE="$RUNNER_TEMP/first-code" \
+              E2E_BETA_RELEASE=true E2E_BROWSER=webkit \
+              npm run test:e2e -- browser-network.spec.ts beta-release.spec.ts --trace off
+          fi
