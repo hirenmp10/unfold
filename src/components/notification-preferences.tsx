@@ -75,8 +75,8 @@ export function NotificationPreferences({initial,available}:{initial:PushPrefere
     <form className="form-stack" onSubmit={save}>
       <fieldset><legend>Notify me about</legend><div className="option-grid">{pushKinds.map(kind=><label key={kind}><input type="checkbox" name="kind" value={kind} defaultChecked={initial.kinds.includes(kind)}/>{labels[kind]}</label>)}</div></fieldset>
       <div className="two-col">
-        <label>Quiet hours start<input type="time" name="start" defaultValue={time(initial.start)}/></label>
-        <label>Quiet hours end<input type="time" name="end" defaultValue={time(initial.end)}/></label>
+        <label htmlFor="quiet-hours-start">Quiet hours start<input id="quiet-hours-start" type="time" name="start" defaultValue={time(initial.start)}/></label>
+        <label htmlFor="quiet-hours-end">Quiet hours end<input id="quiet-hours-end" type="time" name="end" defaultValue={time(initial.end)}/></label>
       </div>
       <label>Time zone<input name="zone" maxLength={90} required defaultValue={initial.zone}/><small>Use an IANA name such as Asia/Kolkata. Clear both times to disable quiet hours.</small></label>
       <Button type="submit" size="small" disabled={busy}>Save notification preferences</Button>
