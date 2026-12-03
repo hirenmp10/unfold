@@ -1,0 +1,61 @@
+name: UNFOLD release verification
+on:
+  push:
+    branches: [unfold-v2.1-release-verification]
+
+permissions:
+  contents: read
+
+jobs:
+  clean-webkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Start an isolated Supabase stack
+        run: |
+          sed -i -e 's/^project_id = .*/project_id = "unfold-safari-release"/' \
+            -e 's/^port = 54321/port = 55401/' -e 's/^port = 54322/port = 55402/' \
+            -e 's/^port = 54324/port = 55404/' supabase/config.toml
+          npx supabase start -x imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,studio > "$RUNNER_TEMP/supa-start"
+      - name: Configure candidate and synthetic fixtures
+        run: |
+          umask 077
+          npx supabase status -o env > "$RUNNER_TEMP/supa-env"
+          source "$RUNNER_TEMP/supa-env"
+          cat > .env.local <<ENV
+          NEXT_PUBLIC_SUPABASE_URL=$API_URL
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${PUBLISHABLE_KEY:-${ANON_KEY}}
+          SUPABASE_SERVICE_ROLE_KEY=${SECRET_KEY:-${SERVICE_ROLE_KEY}}
+          SUPABASE_DB_URL=$DB_URL
+          APP_ORIGIN=http://localhost:3000
+          NEXT_PUBLIC_UNFOLD_BETA=true
+          NEXT_PUBLIC_ENABLE_DEMO=false
+          ENV
+          psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f tests/integration/beta-boundaries.sql -f tests/integration/beta-features.sql
+          node --env-file=.env.local --import tsx scripts/bootstrap-beta.ts beta-admin@example.com "$RUNNER_TEMP/first-code"
+      - run: npm run build
+      - name: Start the verified production build
+        run: |
+          npm run start > "$RUNNER_TEMP/next" 2>&1 &
+          for attempt in $(seq 1 40); do
+            if curl -fsS -o /dev/null http://localhost:3000/login; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Run independent network probe and release workflow in official WebKit container
+        run: |
+          image=mcr.microsoft.com/playwright:v1.65.1-noble
+          docker pull "$image"
+          docker run --rm --network host --ipc=host --init \
+            --mount "type=bind,source=$PWD,target=/checkout" \
+            --mount "type=bind,source=$RUNNER_TEMP/first-code,target=/first-code,readonly" \
+            --env-file .env.local -e E2E_BASE_URL=http://localhost:3000 \
+            -e E2E_BETA_ADMIN_CODE_FILE=/first-code -e E2E_BETA_RELEASE=true \
+            -e E2E_BROWSER=webkit -w /checkout "$image" \
+            npm run test:e2e -- browser-network.spec.ts beta-release.spec.ts --trace off
