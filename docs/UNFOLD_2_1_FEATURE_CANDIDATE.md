@@ -51,3 +51,11 @@ On the live stability deployment, five read-only requests per route returned HTT
 - Run the candidate's browser and database suite, then verify the candidate on the approved hosted domain with a synthetic pair. Record real device results independently. Additional expenditure for this candidate was ₹0.
 
 [Feedback traceability](BETA_FEEDBACK.md) · [Operator and integration guidance](PRIVATE_BETA.md) · [Privacy and legal considerations](PRIVACY_AND_LEGAL.md)
+
+## Final candidate checks
+
+Application and test source at `d87666d0c8fb0d5780758a35dd388ef2c51c8fca` passed lint, TypeScript, 20 Vitest tests, the optimized build, SQL authorization and migration checks, and the concurrency suite. GitHub Actions passed six standard browser flows, five evaluator-only browser flows, and the complete synthetic private-beta walkthrough in Chromium and Firefox. The read-only production smoke passed. The commit range passed the secret scan and npm reported zero known advisories. [Quality checks](https://github.com/hirenmp10/unfold/actions/runs/47039356486) · [Private beta checks](https://github.com/hirenmp10/unfold/actions/runs/47039356437)
+
+Playwright WebKit on Linux verified discovery, profile persistence, crop and offline upload retry, private gallery recovery, and the Studio fallback and request cap. The full run ended with WebKit's internal `NetworkLoad.cpp` error before the match and notification-preferences checkpoint. The candidate uses labeled 24-hour text entry for quiet hours to avoid browser-specific native time widgets. A separate SQL run verified quiet-hour suppression, delivery eligibility outside quiet hours and expired-device cleanup. Provider-backed Web Push did not register in the headless Chromium attempt. Physical Android and iPhone installation, push delivery, and icon badges remain unverified. [WebKit job](https://github.com/hirenmp10/unfold/actions/runs/47039356437/job/144023503977)
+
+The candidate remains available for review on its GitHub branch. Full release readiness still requires a complete Safari or WebKit run and explicit approval for beta production. Provider-backed Gemini, remote mail delivery, OAuth, CAPTCHA and push require their own hosted checks. Public registration remains closed. Production writes and paid services were outside this verification.
