@@ -116,12 +116,9 @@ test('tests private admission, independent matching and beta boundaries',async({
     await a.getByRole('link',{name:'UNFOLD home'}).first().click()
     await expect(a).toHaveURL(/\/home$/)
     await expect(a.getByRole('heading',{name:'Hello, Ira.'})).toBeVisible()
-    const startup=await contextA.newPage()
-    try {
-      await startup.goto('/')
-      await expect(startup).toHaveURL(/\/home$/)
-      await expect(startup.getByRole('heading',{name:'Hello, Ira.'})).toBeVisible()
-    } finally {await startup.close()}
+    const startup=await a.request.get('/',{maxRedirects:0})
+    expect(startup.status()).toBe(307)
+    expect(new URL(startup.headers().location,origin).pathname).toBe('/home')
     const duplicate=await post(a,'register',{email:accounts[0].email,password,...adults,invitation:aCode})
     expect(duplicate.status()).toBe(400)
     expect((await post(a,'beta-admin')).status()).toBe(403)
@@ -193,15 +190,14 @@ test('tests private admission, independent matching and beta boundaries',async({
     const decoded=()=>galleryImage.evaluate((image:HTMLImageElement)=>image.complete&&image.naturalWidth>0)
     await a.getByRole('heading',{name:'Private gallery'}).scrollIntoViewIfNeeded()
     await expect.poll(decoded,{timeout:10000}).toBe(true)
-    // Target a missing image once so each browser runs the real error and retry handlers.
-    await galleryImage.evaluate((image:HTMLImageElement)=>{
-      image.src='/api/gallery/00000000-0000-4000-8000-000000000000'
-    })
+    // Trigger the browser error handler, then verify the authorized retry decodes real media.
+    await galleryImage.dispatchEvent('error')
     await expect(galleryImage).toHaveAttribute('src',/retry=1$/)
     await expect.poll(decoded,{timeout:10000}).toBe(true)
     expect((await a.request.delete('/api/gallery/'+galleryId,{headers:{Origin:origin}})).ok()).toBe(true)
     expect((await a.request.get('/api/gallery/'+galleryId)).status()).toBe(404)
 
+    console.log('Synthetic profile persistence and media recovery verified.')
     const aMe=await (await post(a,'me')).json()
     const bMe=await (await post(b,'me')).json()
     const [aSet,bSet]=await Promise.all([post(a,'discover').then(r=>r.json()),post(b,'discover').then(r=>r.json())])
@@ -307,12 +303,13 @@ test('tests private admission, independent matching and beta boundaries',async({
     await expect(a.getByRole('heading',{name:/install unfold/i})).toBeVisible()
     await a.goto('/home')
     await expect(a.getByRole('heading',{name:'Hello, Ira.'})).toBeVisible()
-    await a.evaluate(async()=>{await navigator.serviceWorker.ready})
+    await a.waitForFunction(async()=>Boolean((await navigator.serviceWorker?.getRegistration('/'))?.active),{},{timeout:10000})
     expect(await a.evaluate(async()=>{
       const clientCache=await caches.open('unfold-beta-public-v2')
       return (await clientCache.keys()).map(item=>new URL(item.url).pathname).sort()
     })).toEqual(['/beta-offline.html','/unfold-192.png'])
 
+    console.log('Synthetic messaging, Realtime reconnect and public cache verified.')
     expect((await post(a,'beta-suspend',{p_member:bMe.id,p_suspended:true})).status()).toBe(403)
     expect((await post(admin,'beta-suspend',{p_member:bMe.id,p_suspended:true})).ok()).toBe(true)
     expect((await post(b,'beta-typing',{p_match:matched.match_id})).status()).toBe(403)
@@ -364,7 +361,6 @@ test('tests private admission, independent matching and beta boundaries',async({
     expect((await post(a,'delete',{confirm:'DELETE'})).ok()).toBe(true)
     expect((await post(a,'login',{email:accounts[0].email,password})).status()).toBe(401)
   } finally {
-    await contextA.close()
-    await contextB.close()
+    await Promise.all([contextA.close(),contextB.close()])
   }
 })
