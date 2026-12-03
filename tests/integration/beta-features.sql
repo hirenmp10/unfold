@@ -83,6 +83,22 @@ select pg_temp.feature_assert(u_beta_activity(:'match_id','guess',5)=jsonb_build
 select pg_temp.feature_denied(format('select u_beta_activity(%L,%L,7)',:'match_id','ideal-weekend'),'22023');
 select set_config('request.jwt.claim.sub',:'outsider',true);
 select pg_temp.feature_denied(format('select u_beta_activity(%L,%L)',:'match_id','this-or-that'));
+select pg_temp.feature_denied(format('select u_beta_chat_snapshot(%L)',:'match_id'));
+
+\echo Chat snapshot authorization and transient state
+select set_config('request.jwt.claim.sub',:'member_a',true);
+select pg_temp.feature_denied(format('select u_beta_chat_snapshot(%L)',:'match_id'));
+select u_progress(:'match_id','skip','');
+select set_config('request.jwt.claim.sub',:'member_b',true);
+select u_progress(:'match_id','skip','');
+select u_beta_typing(:'match_id');
+select pg_temp.feature_assert((u_beta_chat_snapshot(:'match_id')->>'typing_ms')::int=0,'own pulse is invisible');
+select set_config('request.jwt.claim.sub',:'member_a',true);
+select pg_temp.feature_assert((u_beta_chat_snapshot(:'match_id')->>'typing_ms')::int between 1 and 7000,'partner pulse is reconciled');
+reset role;
+update public.beta_typing set pulse_at=clock_timestamp()-interval '8 seconds' where match_id=:'match_id';
+set local role authenticated;
+select pg_temp.feature_assert(u_beta_chat_snapshot(:'match_id')=jsonb_build_object('typing_ms',0,'messages','[]'::jsonb),'expired pulse is hidden');
 
 \echo Staff and member appeal assertions
 select set_config('request.jwt.claim.sub',:'member_a',true);

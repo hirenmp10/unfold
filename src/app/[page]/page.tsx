@@ -13,10 +13,7 @@ import {BetaFeedbackQueue,type FeedbackItem} from '@/components/beta-feedback'
 import {AdminAuthenticator,TrustCentre,type SafetyAction,type TrustQueue} from '@/components/trust-centre'
 import { Moderation,Premium,Settings } from '@/components/settings'
 import { BetaAdmin,type BetaAdminData } from '@/components/beta-admin'
-import {NotificationPreferences} from '@/components/notification-preferences'
-import type {PushPreferences} from '@/lib/beta-push'
-import {vapidConfig} from '@/services/push-delivery'
-import { BetaNotifications,BetaStudio } from '@/components/beta-tools'
+import { BetaStudio } from '@/components/beta-tools'
 import { BetaBio,BetaGallery } from '@/components/beta-profile'
 import { betaEnabled } from '@/lib/beta'
 import { geminiConfigured } from '@/services/beta-ai'
@@ -56,7 +53,7 @@ export default async function Page({params,searchParams}:Props) {
   if(betaEnabled&&page==='install')return <><PublicHeader/><main id="main"><InstallGuide/></main><PublicFooter/></>
   if (legalPages.includes(page)||(betaEnabled&&page==='community')) return <><PublicHeader/><main id="main"><Legal kind={page as 'privacy'|'terms'|'support'|'community'}/></main><PublicFooter/></>
   if (page==='demo'&&demoEnabled) return <><PublicHeader/><main id="main"><DemoAccess ready={configured()}/></main><PublicFooter/></>
-  if (!accountPages.includes(page)&&!(betaEnabled&&['studio','notifications'].includes(page))) notFound()
+  if (!accountPages.includes(page)&&!(betaEnabled&&page==='studio')) notFound()
 
   const auth=await protectedPage(page)
   if (!auth) return <><PublicHeader/><main className="content-wrap" id="main"><Empty title="Account access is unavailable">Visit Support if you believe this is an error.</Empty><Button asChild variant="outline" className="mt-3"><Link href="/support">Support</Link></Button></main><PublicFooter/></>
@@ -67,11 +64,6 @@ export default async function Page({params,searchParams}:Props) {
       const [feed,plus]=await Promise.all([member.moderator?null:query<BetaDiscovery>(db,'u_beta_discovery'),query<boolean>(db,'u_beta_plus')])
       const recs=feed?.cards??[]
       content=<BetaStudio suggested={recs.map(({id,name})=>({id,name}))} plus={plus} providerReady={geminiConfigured()}/>
-      break
-    }
-    case 'notifications': {
-      const [notices,preferences]=await Promise.all([query<Parameters<typeof BetaNotifications>[0]['initial']>(db,'u_beta_notices'),query<PushPreferences>(db,'u_beta_push_preferences')])
-      content=<div className="section-stack form-width"><BetaNotifications initial={notices} enabled={member.notifications}/><NotificationPreferences initial={preferences} available={Boolean(vapidConfig())}/></div>
       break
     }
     case 'home': {
