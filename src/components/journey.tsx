@@ -162,17 +162,27 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
   const [reported,setReported]=useState<number>()
   const [draft,setDraft]=useState('')
   const [otherTyping,setOtherTyping]=useState(false)
-  const lastPulse=useRef(0)
-  function changeDraft(text:string) {
-    setDraft(text)
-    if (!betaEnabled||!text.trim()||Date.now()-lastPulse.current<2500) return
-    lastPulse.current=Date.now()
-    void api('beta-typing',{p_match:match}).catch(()=>{})
+  const lastPulse=useRef(-Infinity)
+  function sendTypingPulse(text:string) {
+    const now=performance.now()
+    if (!betaEnabled||!text.trim()||now-lastPulse.current<2500) return
+    lastPulse.current=now
+    void api('beta-typing',{p_match:match}).catch(()=>{
+      if(lastPulse.current===now)lastPulse.current=-Infinity
+    })
   }
   const pendingSend=useRef<{id:string;body:string}|undefined>(undefined)
   const {act,busy,notice}=useFeedback()
   const history=useRef<HTMLDivElement>(null)
   const revoked=useRef(false)
+  const typingTimer=useRef<number|undefined>(undefined)
+  const typingRevision=useRef(0)
+  const showTyping=useCallback((duration:number)=>{
+    window.clearTimeout(typingTimer.current)
+    const visible=!revoked.current&&Number.isFinite(duration)&&duration>0
+    setOtherTyping(visible)
+    if(visible)typingTimer.current=window.setTimeout(()=>setOtherTyping(false),Math.min(duration,7000))
+  },[])
   const invalidate=useCallback(()=>{
     revoked.current=true
     setMessages([])
@@ -191,7 +201,14 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
   const refresh=useCallback(async()=>{
     if (revoked.current) return
     try {
-      const latest=await api<Message[]>('messages',{p_match:match})
+      let latest:Message[]
+      if(betaEnabled){
+        const version=typingRevision.current
+        const began=performance.now()
+        const state=await api<{messages:Message[];typing_ms:number}>('beta-chat-snapshot',{p_match:match})
+        latest=state.messages
+        if(version===typingRevision.current)showTyping(state.typing_ms-(performance.now()-began))
+      } else latest=await api<Message[]>('messages',{p_match:match})
       merge(latest)
       if (latest.length<40) setOlder(false)
       setInitial(false)
@@ -200,7 +217,7 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
       if (isUnavailable(error)) invalidate()
       else { setRefreshProblem(true);throw error }
     }
-  },[match,merge,invalidate])
+  },[match,merge,invalidate,showTyping])
 
   useEffect(()=>{
     const update=()=>void refresh().catch(()=>{})
@@ -208,24 +225,25 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
     const db=realtimeClient()
     let subscription:RealtimeChannel|undefined
     let disposed=false
-    let typingTimer:number|undefined
     if (db) {
       void (async()=>{
         // The subscriber needs an authenticated token before it joins the RLS-filtered publication.
         if (!await authenticateRealtime(db)||disposed) return
         const channel=db.channel(`connection-${match}`)
-          .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:`match_id=eq.${match}`},()=>{
-            setOtherTyping(false)
+          .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:`match_id=eq.${match}`},event=>{
+            if(betaEnabled&&event.new.sender===other){
+              typingRevision.current++
+              showTyping(0)
+            }
             update()
           })
         if (betaEnabled) {
           channel.on('postgres_changes',{event:'*',schema:'public',table:'beta_typing',filter:`match_id=eq.${match}`},event=>{
             if (disposed||revoked.current||!('user_id' in event.new)||event.new.user_id!==other) return
-            const remaining=7000-(Date.now()-Date.parse(event.new.pulse_at))
+            const remaining=7000-(Date.parse(event.commit_timestamp)-Date.parse(event.new.pulse_at))
             if (!Number.isFinite(remaining)||remaining<=0) return
-            window.clearTimeout(typingTimer)
-            setOtherTyping(true)
-            typingTimer=window.setTimeout(()=>setOtherTyping(false),Math.min(remaining,7000))
+            typingRevision.current++
+            showTyping(remaining)
           })
         }
         subscription=channel.subscribe(status=>{if (status==='SUBSCRIBED') update()})
@@ -238,12 +256,13 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
     return ()=>{
       disposed=true
       window.clearInterval(timer)
-      window.clearTimeout(typingTimer)
+      typingRevision.current++
+      window.clearTimeout(typingTimer.current)
       window.removeEventListener('online',resume)
       document.removeEventListener('visibilitychange',resume)
       if(db&&subscription) void db.removeChannel(subscription)
     }
-  },[match,other,refresh])
+  },[match,other,refresh,showTyping])
 
   const latest=messages.at(-1)?.id
   useEffect(()=>{
@@ -320,7 +339,7 @@ export function Chat({match,me,other,name}:{match:string;me:string;other:string;
       {betaEnabled&&<details className="chat-starter"><summary className="text-link">Conversation starters</summary>
         <div className="row-actions">{['What was a small highlight of your week?','What is a favourite way to spend a free hour?','What is something you want to try this year?'].map(prompt=>
           <Button key={prompt} type="button" size="small" variant="outline" disabled={busy||Boolean(draft.trim())} onClick={()=>setDraft(prompt)}>{prompt}</Button>)}</div></details>}
-      <form className="form-stack chat-composer" onSubmit={send}><label>Message<textarea disabled={busy} value={draft} onChange={event=>changeDraft(event.target.value)} maxLength={1500} required/></label><Button type="submit" disabled={initial||busy||!draft.trim()}>Send message</Button></form>
+      <form className="form-stack chat-composer" onSubmit={send}><label>Message<textarea disabled={busy||initial} value={draft} onChange={event=>setDraft(event.target.value)} onInput={event=>sendTypingPulse(event.currentTarget.value)} maxLength={1500} required/></label><Button type="submit" disabled={initial||busy||!draft.trim()}>Send message</Button></form>
     </>}
     <Feedback notice={notice}/>
   </section>

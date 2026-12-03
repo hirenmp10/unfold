@@ -71,6 +71,7 @@ export const operations = {
   'beta-rank':z.object({consent:z.literal(true)}),
   'beta-undo-pass':z.object({p_target:id}),
   'beta-typing': z.object({p_match:id}),
+  'beta-chat-snapshot': z.object({p_match:id}),
   'beta-notice-read': z.object({p_match:id,p_kind:z.enum(['match','scenario'])}),
   'beta-admin': z.object({}),
   'beta-invite-create': z.object({email,deliver:z.boolean().optional()}),

@@ -100,7 +100,11 @@ test('verifies matching, independent scenario choices, photo consent and live me
     await b.goto('/messages?match='+match)
     await expect.poll(()=>listening,{timeout:12000}).toBe(true)
     await a.bringToFront()
-    await a.getByLabel('Message',{exact:true}).fill('A synthetic release checkpoint.')
+    const composer=a.getByLabel('Message',{exact:true})
+    await expect(composer).toBeEnabled()
+    const pulse=a.waitForResponse(response=>new URL(response.url()).pathname==='/api/beta-typing',{timeout:10000})
+    await composer.pressSequentially('A synthetic release checkpoint.')
+    expect((await pulse).ok()).toBe(true)
     await expect(b.getByText('Rhea is typing…')).toBeVisible({timeout:18000})
     await a.getByRole('button',{name:'Send message'}).click()
     await expect(b.getByRole('log').getByText('A synthetic release checkpoint.')).toBeVisible()
@@ -124,20 +128,15 @@ test('saves notification quiet hours through a clean browser context',async({pag
   const end=page.locator('#quiet-hours-end')
   await expect(start).toBeVisible()
   await expect(end).toBeVisible()
-  try {
-    await start.fill('22:00')
-    await end.fill('08:00')
-  } catch(error) {
-    const fields=await page.locator('input[id^=quiet-hours]').evaluateAll(elements=>elements.map(element=>{
-      const field=element as HTMLInputElement
-      return {id:field.id,value:field.value,type:field.type,disabled:field.disabled,focused:field===document.activeElement}
-    })).catch(()=>null)
-    console.log('Notification input diagnostics:',JSON.stringify({path:new URL(page.url()).pathname,fields}))
-    throw error
-  }
+  await expect(start).toBeEnabled()
+  await start.fill('22:00')
+  const save=page.getByRole('button',{name:'Save notification preferences'})
+  await save.click()
+  await expect(page.getByRole('alert')).toHaveText('Enter both quiet hours or clear both fields.')
+  await end.fill('08:00')
   await expect(start).toHaveValue('22:00')
   await expect(end).toHaveValue('08:00')
-  await page.getByRole('button',{name:'Save notification preferences'}).click()
+  await save.click()
   await expect(page.getByText('Notification preferences saved.')).toBeVisible()
   await page.reload({waitUntil:'domcontentloaded'})
   await expect(start).toHaveValue('22:00')
