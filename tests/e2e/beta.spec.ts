@@ -7,7 +7,7 @@ import {createHmac} from 'node:crypto'
 const password='BetaOnlyFixture2026!'
 const adults={birth_date:'1994-05-02',adult:true,privacy:true}
 const post=(page:Page,operation:string,data:unknown={})=>page.request.post('/api/'+operation,{
-  headers:{Origin:new URL(page.url()).origin,'Content-Type':'application/json'},data,
+  headers:{Origin:new URL(page.url()).origin,'Content-Type':'application/json'},data,timeout:8000,
 })
 
 function totp(secret:string) {
@@ -56,6 +56,10 @@ test('tests private admission, independent matching and beta boundaries',async({
 
   const contextA=await browser.newContext({baseURL,viewport:{width:390,height:844}})
   const contextB=await browser.newContext({baseURL})
+  for(const context of [contextA,contextB]) {
+    context.setDefaultTimeout(10000)
+    context.setDefaultNavigationTimeout(15000)
+  }
   const a=await contextA.newPage()
   const b=await contextB.newPage()
   try {
@@ -226,6 +230,7 @@ test('tests private admission, independent matching and beta boundaries',async({
     await post(admin,'beta-entitlement',{p_member:aMe.id,p_enabled:false})
     expect((await service.rpc('u_beta_ai_reserve',{p_member:aMe.id})).error?.code).toBe('42501')
 
+    console.log('Synthetic Studio fallback and free-tier request cap verified.')
     await b.goto('/connections')
     expect(await (await post(a,'decide',{p_target:bMe.id,p_decision:'interest'})).json()).toEqual({match_id:null})
     await expect(b.getByRole('article',{name:'Ira'})).toBeVisible({timeout:18000})
@@ -245,6 +250,7 @@ test('tests private admission, independent matching and beta boundaries',async({
     expect((await post(a,'beta-notice-read',{p_match:matched.match_id,p_kind:'match'})).ok()).toBe(true)
     expect(await (await post(a,'beta-notices')).json()).toContainEqual(expect.objectContaining({match:matched.match_id,seen:true}))
 
+    console.log('Synthetic mutual match and notification preferences verified.')
     for(const person of [a,b]) {
       const uploaded=await person.request.post('/api/photo',{headers:{Origin:origin,'Content-Type':'image/webp'},data:portrait})
       expect(uploaded.ok(),await uploaded.text()).toBe(true)
@@ -281,6 +287,7 @@ test('tests private admission, independent matching and beta boundaries',async({
     expect((await a.request.get(partnerPortrait)).status()).toBe(404)
     expect((await post(a,'progress',{p_match:matched.match_id,p_step:'photo',p_value:'no'})).ok()).toBe(true)
     expect((await a.request.get(partnerPortrait)).status()).toBe(404)
+    console.log('Synthetic independent answers and version-bound photo consent verified.')
     let subscribed=false
     b.on('websocket',socket=>socket.on('framereceived',frame=>{
       if (frame.payload.toString().includes('postgres_changes')&&frame.payload.toString().includes('"status":"ok"')) subscribed=true
