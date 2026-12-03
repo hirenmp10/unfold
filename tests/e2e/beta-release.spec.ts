@@ -39,6 +39,11 @@ test('starts clean and verifies matching, quiet hours, consent, messages and ses
       })).status()).toBe(200)
     }
     const a=await first.newPage(),b=await second.newPage()
+    a.on('crash',()=>console.log('Release browser page crashed'))
+    a.on('framenavigated',frame=>{
+      if(frame===a.mainFrame())console.log('Release browser route:',new URL(frame.url()).pathname)
+    })
+    a.on('requestfailed',req=>console.log('Release browser network failure:',new URL(req.url()).pathname,req.failure()?.errorText))
     await a.goto('/discover')
     await expect(a.getByRole('article',{name:'Dev'})).toBeVisible()
     const dev=(await (await api(origin,second.request,'me')).json()).id as string
@@ -52,10 +57,14 @@ test('starts clean and verifies matching, quiet hours, consent, messages and ses
     expect((await api(origin,first.request,'settings',{p_notifications:true})).ok()).toBe(true)
     await a.goto('/notifications',{waitUntil:'domcontentloaded'})
     const start=a.locator('#quiet-hours-start')
+    const end=a.locator('#quiet-hours-end')
     await expect(start).toBeVisible()
+    await expect(end).toBeVisible()
     console.log('Release checkpoint reached: notification preferences rendered')
-    await start.fill('22:00')
-    await a.locator('#quiet-hours-end').fill('08:00')
+    await start.pressSequentially('22:00')
+    await end.pressSequentially('08:00')
+    await expect(start).toHaveValue('22:00')
+    await expect(end).toHaveValue('08:00')
     await a.getByRole('button',{name:'Save notification preferences'}).click()
     await expect(a.getByText('Notification preferences saved.')).toBeVisible()
     await a.reload({waitUntil:'domcontentloaded'})
