@@ -1,6 +1,7 @@
 import {expect,request,test,type APIRequestContext} from '@playwright/test'
 import {readFile} from 'node:fs/promises'
 
+const enabled=process.env.E2E_BETA_RELEASE==='true'
 const adult={birth_date:'1994-05-02',adult:true,privacy:true}
 const password='DisposableBrowserFixture51!'
 const pair=[
@@ -10,13 +11,43 @@ const pair=[
 function api(origin:string,client:APIRequestContext,action:string,data:unknown={}) {
   return client.post('/api/'+action,{headers:{Origin:origin},data,timeout:10000})
 }
-test('starts clean and verifies matching, quiet hours, consent, messages and session reopening',async({browser,baseURL})=>{
-  test.skip(process.env.E2E_BETA_RELEASE!=='true','Requires the disposable release stack.')
-  test.setTimeout(90_000)
+
+test.beforeAll(async({baseURL})=>{
+  if(!enabled)return
   const origin=new URL(baseURL!).origin
   expect(['localhost','127.0.0.1']).toContain(new URL(origin).hostname)
   expect(['localhost','127.0.0.1']).toContain(new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname)
   const admin=await request.newContext({baseURL})
+  try {
+    const adminLogin={email:'beta-admin@example.com',password}
+    if(!(await api(origin,admin,'login',adminLogin)).ok()){
+      const invitation=(await readFile(process.env.E2E_BETA_ADMIN_CODE_FILE!,'utf8')).trim()
+      expect((await api(origin,admin,'register',{...adminLogin,...adult,invitation})).status()).toBe(200)
+    }
+    for(const member of pair){
+      const client=await request.newContext({baseURL})
+      try {
+        if((await api(origin,client,'login',{email:member.email,password})).ok())continue
+        const issued=await api(origin,admin,'beta-invite-create',{email:member.email})
+        expect(issued.ok()).toBe(true)
+        expect((await api(origin,client,'register',{
+          email:member.email,password,...adult,invitation:(await issued.json()).code,
+        })).status()).toBe(200)
+        expect((await api(origin,client,'save-profile',{
+          name:member.name,city:'Bengaluru',gender:member.gender,pronouns:'',looking_for:[member.seeks],min_age:18,max_age:45,
+          intention:'Long-term relationship',strict_intention:false,interests:['Coffee walks','Reading'],personal_values:['Curiosity'],
+          lifestyle:2,communication:'Thoughtful messages',availability:['Saturday'],prompt_kind:'My ideal Sunday',
+          prompt:'A morning reading somewhere quiet.',discovery:true,photo_enabled:true,
+        })).status()).toBe(200)
+      } finally {await client.dispose()}
+    }
+  } finally {await admin.dispose()}
+})
+
+test('verifies matching, independent scenario choices, photo consent and live messaging',async({browser,baseURL})=>{
+  test.skip(!enabled,'Requires the disposable release stack.')
+  test.setTimeout(90_000)
+  const origin=new URL(baseURL!).origin
   const first=await browser.newContext({baseURL,viewport:{width:390,height:844}})
   const second=await browser.newContext({baseURL})
   for(const context of [first,second]){
@@ -24,26 +55,10 @@ test('starts clean and verifies matching, quiet hours, consent, messages and ses
     context.setDefaultNavigationTimeout(15_000)
   }
   try {
-    const invitation=(await readFile(process.env.E2E_BETA_ADMIN_CODE_FILE!,'utf8')).trim()
-    expect((await api(origin,admin,'register',{email:'beta-admin@example.com',password,...adult,invitation})).status()).toBe(200)
     for(const [index,context] of [first,second].entries()){
-      const member=pair[index]
-      const issued=await api(origin,admin,'beta-invite-create',{email:member.email})
-      expect(issued.ok()).toBe(true)
-      expect((await api(origin,context.request,'register',{email:member.email,password,...adult,invitation:(await issued.json()).code})).status()).toBe(200)
-      expect((await api(origin,context.request,'save-profile',{
-        name:member.name,city:'Bengaluru',gender:member.gender,pronouns:'',looking_for:[member.seeks],min_age:18,max_age:45,
-        intention:'Long-term relationship',strict_intention:false,interests:['Coffee walks','Reading'],personal_values:['Curiosity'],
-        lifestyle:2,communication:'Thoughtful messages',availability:['Saturday'],prompt_kind:'My ideal Sunday',
-        prompt:'A morning reading somewhere quiet.',discovery:true,photo_enabled:true,
-      })).status()).toBe(200)
+      expect((await api(origin,context.request,'login',{email:pair[index].email,password})).ok()).toBe(true)
     }
     const a=await first.newPage(),b=await second.newPage()
-    a.on('crash',()=>console.log('Release browser page crashed'))
-    a.on('framenavigated',frame=>{
-      if(frame===a.mainFrame())console.log('Release browser route:',new URL(frame.url()).pathname)
-    })
-    a.on('requestfailed',req=>console.log('Release browser network failure:',new URL(req.url()).pathname,req.failure()?.errorText))
     await a.goto('/discover')
     await expect(a.getByRole('article',{name:'Dev'})).toBeVisible()
     const dev=(await (await api(origin,second.request,'me')).json()).id as string
@@ -54,24 +69,6 @@ test('starts clean and verifies matching, quiet hours, consent, messages and ses
     const {match_id:match}=await (await api(origin,second.request,'decide',{p_target:rhea,p_decision:'interest'})).json()
     expect(match).toEqual(expect.any(String))
     console.log('Release checkpoint passed: mutual match')
-    expect((await api(origin,first.request,'settings',{p_notifications:true})).ok()).toBe(true)
-    await a.bringToFront()
-    await a.goto('/notifications',{waitUntil:'domcontentloaded'})
-    const start=a.locator('#quiet-hours-start')
-    const end=a.locator('#quiet-hours-end')
-    await expect(start).toBeVisible()
-    await expect(end).toBeVisible()
-    console.log('Release checkpoint reached: notification preferences rendered')
-    await start.pressSequentially('22:00')
-    await end.pressSequentially('08:00')
-    await expect(start).toHaveValue('22:00')
-    await expect(end).toHaveValue('08:00')
-    await a.getByRole('button',{name:'Save notification preferences'}).click()
-    await expect(a.getByText('Notification preferences saved.')).toBeVisible()
-    await a.reload({waitUntil:'domcontentloaded'})
-    await expect(start).toHaveValue('22:00')
-    expect(await (await api(origin,first.request,'beta-push-preferences')).json()).toMatchObject({start:1320,end:480})
-    console.log('Release checkpoint passed: persisted notification preferences')
 
     const portrait=await readFile('public/cafe.webp')
     for(const context of [first,second]){
@@ -96,6 +93,7 @@ test('starts clean and verifies matching, quiet hours, consent, messages and ses
 
     await a.goto('/messages?match='+match)
     await b.goto('/messages?match='+match)
+    await a.bringToFront()
     await a.getByLabel('Message',{exact:true}).fill('A synthetic release checkpoint.')
     await expect(b.getByText('Rhea is typing…')).toBeVisible({timeout:18000})
     await a.getByRole('button',{name:'Send message'}).click()
@@ -103,17 +101,50 @@ test('starts clean and verifies matching, quiet hours, consent, messages and ses
     await b.reload()
     await expect(b.getByRole('log').getByText('A synthetic release checkpoint.')).toBeVisible()
     console.log('Release checkpoint passed: live typing, message delivery and persistence')
+  } finally {await Promise.all([first.close(),second.close()])}
+})
 
-    expect((await api(origin,first.request,'logout')).ok()).toBe(true)
-    expect((await api(origin,first.request,'login',{email:pair[0].email,password,remember:true})).ok()).toBe(true)
-    const saved=await first.storageState()
-    expect(saved.cookies.some(c=>c.name.includes('-auth-token')&&c.httpOnly&&c.expires>Date.now()/1000)).toBe(true)
-    const reopened=await browser.newContext({baseURL,storageState:saved})
+test('saves notification quiet hours through a clean browser context',async({page,baseURL})=>{
+  test.skip(!enabled,'Requires the disposable release stack.')
+  page.setDefaultTimeout(10_000)
+  page.setDefaultNavigationTimeout(15_000)
+  const origin=new URL(baseURL!).origin
+  expect((await api(origin,page.request,'login',{email:pair[0].email,password})).ok()).toBe(true)
+  expect((await api(origin,page.request,'settings',{p_notifications:true})).ok()).toBe(true)
+  page.on('crash',()=>console.log('Notification browser page crashed'))
+  page.on('requestfailed',req=>console.log('Notification browser network failure:',new URL(req.url()).pathname,req.failure()?.errorText))
+  await page.goto('/notifications',{waitUntil:'domcontentloaded'})
+  const start=page.locator('#quiet-hours-start')
+  const end=page.locator('#quiet-hours-end')
+  await expect(start).toBeVisible()
+  await expect(end).toBeVisible()
+  await start.fill('22:00')
+  await end.fill('08:00')
+  await expect(start).toHaveValue('22:00')
+  await expect(end).toHaveValue('08:00')
+  await page.getByRole('button',{name:'Save notification preferences'}).click()
+  await expect(page.getByText('Notification preferences saved.')).toBeVisible()
+  await page.reload({waitUntil:'domcontentloaded'})
+  await expect(start).toHaveValue('22:00')
+  await expect(end).toHaveValue('08:00')
+  expect(await (await api(origin,page.request,'beta-push-preferences')).json()).toMatchObject({start:1320,end:480})
+})
+
+test('reopens authenticated Home with persisted session cookies',async({browser,baseURL})=>{
+  test.skip(!enabled,'Requires the disposable release stack.')
+  const origin=new URL(baseURL!).origin
+  const first=await browser.newContext({baseURL})
+  const saved=await (async()=>{
     try {
-      const page=await reopened.newPage()
-      await page.goto('/home')
-      await expect(page.getByRole('heading',{name:'Hello, Rhea.'})).toBeVisible()
-    } finally {await reopened.close()}
-    console.log('Release checkpoint passed: authenticated reopening with persisted cookies')
-  } finally {await Promise.all([admin.dispose(),first.close(),second.close()])}
+      expect((await api(origin,first.request,'login',{email:pair[0].email,password,remember:true})).ok()).toBe(true)
+      return await first.storageState()
+    } finally {await first.close()}
+  })()
+  expect(saved.cookies.some(c=>c.name.includes('-auth-token')&&c.httpOnly&&c.expires>Date.now()/1000)).toBe(true)
+  const reopened=await browser.newContext({baseURL,storageState:saved})
+  try {
+    const page=await reopened.newPage()
+    await page.goto('/home',{timeout:15000})
+    await expect(page.getByRole('heading',{name:'Hello, Rhea.'})).toBeVisible()
+  } finally {await reopened.close()}
 })
