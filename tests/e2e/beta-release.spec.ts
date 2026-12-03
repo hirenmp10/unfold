@@ -19,6 +19,10 @@ test('starts clean and verifies matching, quiet hours, consent, messages and ses
   const admin=await request.newContext({baseURL})
   const first=await browser.newContext({baseURL,viewport:{width:390,height:844}})
   const second=await browser.newContext({baseURL})
+  for(const context of [first,second]){
+    context.setDefaultTimeout(10_000)
+    context.setDefaultNavigationTimeout(15_000)
+  }
   try {
     const invitation=(await readFile(process.env.E2E_BETA_ADMIN_CODE_FILE!,'utf8')).trim()
     expect((await api(origin,admin,'register',{email:'beta-admin@example.com',password,...adult,invitation})).status()).toBe(200)
@@ -46,14 +50,15 @@ test('starts clean and verifies matching, quiet hours, consent, messages and ses
     expect(match).toEqual(expect.any(String))
     console.log('Release checkpoint passed: mutual match')
     expect((await api(origin,first.request,'settings',{p_notifications:true})).ok()).toBe(true)
-    await a.goto('/notifications')
+    await a.goto('/notifications',{waitUntil:'domcontentloaded'})
     const start=a.locator('#quiet-hours-start')
     await expect(start).toBeVisible()
+    console.log('Release checkpoint reached: notification preferences rendered')
     await start.fill('22:00')
     await a.locator('#quiet-hours-end').fill('08:00')
     await a.getByRole('button',{name:'Save notification preferences'}).click()
     await expect(a.getByText('Notification preferences saved.')).toBeVisible()
-    await a.reload()
+    await a.reload({waitUntil:'domcontentloaded'})
     await expect(start).toHaveValue('22:00')
     expect(await (await api(origin,first.request,'beta-push-preferences')).json()).toMatchObject({start:1320,end:480})
     console.log('Release checkpoint passed: persisted notification preferences')
