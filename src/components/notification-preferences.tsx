@@ -8,7 +8,9 @@ import {Feedback,useFeedback} from './feedback'
 
 const labels={message:'Messages',interest:'Incoming interest',match:'Matches',scenario:'Shared scenarios'}
 const time=(value:number|null)=>value===null?'':String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0')
-const minutes=(value:FormDataEntryValue|null)=>typeof value==='string'&&/^\d\d:\d\d$/.test(value)?Number(value.slice(0,2))*60+Number(value.slice(3)):null
+const quietTimePattern='(?:[01][0-9]|2[0-3]):[0-5][0-9]'
+const quietTime=new RegExp('^'+quietTimePattern+'$')
+const minutes=(value:FormDataEntryValue|null)=>typeof value==='string'&&quietTime.test(value)?Number(value.slice(0,2))*60+Number(value.slice(3)):null
 const supported=()=>typeof window!=='undefined'&&'PushManager' in window&&'serviceWorker' in navigator&&'Notification' in window
 function applicationKey(key:string) {
   return Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')+'='),char=>char.charCodeAt(0))
@@ -75,10 +77,11 @@ export function NotificationPreferences({initial,available}:{initial:PushPrefere
     <form className="form-stack" onSubmit={save}>
       <fieldset><legend>Notify me about</legend><div className="option-grid">{pushKinds.map(kind=><label key={kind}><input type="checkbox" name="kind" value={kind} defaultChecked={initial.kinds.includes(kind)}/>{labels[kind]}</label>)}</div></fieldset>
       <div className="two-col">
-        <label htmlFor="quiet-hours-start">Quiet hours start<input id="quiet-hours-start" type="time" name="start" defaultValue={time(initial.start)}/></label>
-        <label htmlFor="quiet-hours-end">Quiet hours end<input id="quiet-hours-end" type="time" name="end" defaultValue={time(initial.end)}/></label>
+        <label htmlFor="quiet-hours-start">Quiet hours start<input id="quiet-hours-start" name="start" pattern={quietTimePattern} maxLength={5} autoComplete="off" placeholder="22:00" aria-describedby="quiet-hours-format" defaultValue={time(initial.start)}/></label>
+        <label htmlFor="quiet-hours-end">Quiet hours end<input id="quiet-hours-end" name="end" pattern={quietTimePattern} maxLength={5} autoComplete="off" placeholder="08:00" aria-describedby="quiet-hours-format" defaultValue={time(initial.end)}/></label>
       </div>
-      <label>Time zone<input name="zone" maxLength={90} required defaultValue={initial.zone}/><small>Use an IANA name such as Asia/Kolkata. Clear both times to disable quiet hours.</small></label>
+      <small id="quiet-hours-format">Use 24-hour time. Clear both fields to turn off quiet hours.</small>
+      <label>Time zone<input name="zone" maxLength={90} required defaultValue={initial.zone}/><small>Use a time zone name such as Asia/Kolkata.</small></label>
       <Button type="submit" size="small" disabled={busy}>Save notification preferences</Button>
     </form>
     <Feedback notice={notice}/>
