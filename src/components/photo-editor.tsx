@@ -8,6 +8,7 @@ import {Feedback,useFeedback} from './feedback'
 type Crop={zoom:number;rotation:number;horizontal:number;vertical:number}
 const centered:Crop={zoom:1,rotation:0,horizontal:50,vertical:50}
 const formats=['image/jpeg','image/png','image/webp']
+const uploadInterrupted='Upload interrupted. Your edits are ready to retry.'
 
 function renderCrop(canvas:HTMLCanvasElement,image:ImageBitmap,crop:Crop,size:number) {
   canvas.width=canvas.height=size
@@ -38,10 +39,11 @@ function uploadImage<T>(url:string,image:Blob,progress:(percent:number)=>void,si
     }
     upload.onloadend=()=>signal.removeEventListener('abort',cancel)
     upload.onload=()=>{
+      if(upload.status===0||upload.status>=500){reject(new Error(uploadInterrupted));return}
       void readResponse<T>(new Response(upload.responseText,{status:upload.status,headers:{'Content-Type':'application/json'}})).then(resolve,reject)
     }
-    upload.onerror=upload.ontimeout=()=>reject(new Error('Upload interrupted. Your edits are ready to retry.'))
-    upload.onabort=()=>reject(new Error('Upload canceled.'))
+    upload.onerror=upload.ontimeout=()=>reject(new Error(uploadInterrupted))
+    upload.onabort=()=>reject(new Error(signal.aborted?'Upload canceled.':uploadInterrupted))
     if(signal.aborted){reject(new Error('Upload canceled.'));return}
     signal.addEventListener('abort',cancel,{once:true})
     upload.send(image)

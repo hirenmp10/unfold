@@ -14,7 +14,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        include:
+          - browser: chromium
+            port_base: 55320
+          - browser: firefox
+            port_base: 55330
+          - browser: webkit
+            port_base: 55340
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,6 +28,15 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Allocate isolated ports for the browser job
+        env:
+          PORT_BASE: ${{ matrix.port_base }}
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          sed -i -e "s/^project_id = .*/project_id = \"unfold-beta-${BROWSER}\"/" \
+            -e "s/^port = 54321/port = $((PORT_BASE + 1))/" \
+            -e "s/^port = 54322/port = $((PORT_BASE + 2))/" \
+            -e "s/^port = 54324/port = $((PORT_BASE + 4))/" supabase/config.toml
       - run: npx supabase start -x imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,studio
       - name: Configure the separate disposable beta database
         shell: bash
@@ -48,7 +63,7 @@ jobs:
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f tests/integration/beta-boundaries.sql -f tests/integration/beta-features.sql
       - name: Inspect disposable Postgres errors
         if: failure() && steps.beta_boundaries.conclusion == 'failure'
-        run: docker logs --tail 80 supabase_db_unfold
+        run: docker logs --tail 80 supabase_db_unfold-beta-${{ matrix.browser }}
       - run: npm run build
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run test:e2e -- beta.spec.ts

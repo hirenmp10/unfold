@@ -31,6 +31,9 @@ minimum_password_length = 10
 [auth.email]
 enable_signup = true
 enable_confirmations = false
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
 [auth.external.apple]
 enabled = false
 
