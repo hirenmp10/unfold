@@ -55,6 +55,7 @@ test('starts clean and verifies matching, quiet hours, consent, messages and ses
     expect(match).toEqual(expect.any(String))
     console.log('Release checkpoint passed: mutual match')
     expect((await api(origin,first.request,'settings',{p_notifications:true})).ok()).toBe(true)
+    await a.bringToFront()
     await a.goto('/notifications',{waitUntil:'domcontentloaded'})
     const start=a.locator('#quiet-hours-start')
     const end=a.locator('#quiet-hours-end')

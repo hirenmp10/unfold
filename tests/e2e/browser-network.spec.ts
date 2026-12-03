@@ -13,7 +13,7 @@ test('recovers an isolated worker-controlled browser after a network transition'
       res.writeHead(200,{'Content-Type':'text/plain','Cache-Control':'no-store'}).end('fresh response')
     }else{
       res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'})
-      res.end('<h1>Network probe</h1><script>navigator.serviceWorker.register("/worker.js")</script>')
+      res.end('<h1>Network probe</h1><label>Start<input name="start"></label><label>End<input name="end"></label><script>navigator.serviceWorker.register("/worker.js")</script>')
     }
   })
   app.listen(0,'127.0.0.1')
@@ -21,7 +21,7 @@ test('recovers an isolated worker-controlled browser after a network transition'
   const address=app.address()
   if(!address||typeof address==='string')throw new Error('Loopback probe not listening')
   const origin='http://127.0.0.1:'+address.port
-  const first=await browser.newContext()
+  const first=await browser.newContext({viewport:{width:390,height:844}})
   const second=await browser.newContext()
   try {
     const page=await first.newPage()
@@ -37,6 +37,11 @@ test('recovers an isolated worker-controlled browser after a network transition'
     expect(await fetchProbe(page)).toBe('fresh response')
     await page.reload()
     await expect(page.getByRole('heading',{name:'Network probe'})).toBeVisible()
+    await page.bringToFront()
+    await page.getByLabel('Start').pressSequentially('22:00',{timeout:5000})
+    await page.getByLabel('End').pressSequentially('08:00',{timeout:5000})
+    await expect(page.getByLabel('Start')).toHaveValue('22:00')
+    await expect(page.getByLabel('End')).toHaveValue('08:00')
   } finally {
     app.closeAllConnections()
     app.close()

@@ -10,6 +10,10 @@ jobs:
   clean-webkit:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        display: [headless, headed]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,8 +52,12 @@ jobs:
             sleep 1
           done
           exit 1
-      - name: Run independent network probe and release workflow in official WebKit container
+      - name: Run independent network probe and release workflow
         run: |
+          test_command=(npm run test:e2e -- browser-network.spec.ts beta-release.spec.ts --trace off)
+          if [ "${{ matrix.display }}" = headed ]; then
+            test_command=(xvfb-run -a "${test_command[@]}" --headed)
+          fi
           image=mcr.microsoft.com/playwright:v1.65.1-noble
           if docker pull "$image"; then
             docker run --rm --network host --ipc=host --init \
@@ -58,7 +66,7 @@ jobs:
               --env-file .env.local -e E2E_BASE_URL=http://localhost:3000 \
               -e E2E_BETA_ADMIN_CODE_FILE=/first-code -e E2E_BETA_RELEASE=true \
               -e E2E_BROWSER=webkit -w /checkout "$image" \
-              npm run test:e2e -- browser-network.spec.ts beta-release.spec.ts --trace off
+              "${test_command[@]}"
           else
             echo "The matching official container is unavailable. Using Playwright's supported Ubuntu 24.04 install."
             npx playwright install --with-deps webkit
@@ -67,5 +75,5 @@ jobs:
             set +a
             E2E_BASE_URL=http://localhost:3000 E2E_BETA_ADMIN_CODE_FILE="$RUNNER_TEMP/first-code" \
               E2E_BETA_RELEASE=true E2E_BROWSER=webkit \
-              npm run test:e2e -- browser-network.spec.ts beta-release.spec.ts --trace off
+              "${test_command[@]}"
           fi
