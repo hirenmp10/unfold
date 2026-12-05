@@ -1,0 +1,38 @@
+# UNFOLD 2.1 hosted verification
+
+## Codespace result
+
+The owner reported that the updated protected gateway accepted the access code, signed in a fictional member and displayed recommendations in Chrome. A separate signed-out request on 5 December 2026 received HTTP 302 from the forwarder to `github.dev/pf-signin` before reaching the gateway. The connected GitHub account returned HTTP 403 when asked to access the Codespace. The signed-out result does not establish the port visibility or which GitHub session the owner used. Both production beta and evaluator entry pages returned HTTP 200 to read-only checks.
+
+## One command for hosted evidence
+
+Run this in a second terminal in the existing Codespace on `unfold-v2.1-release-verification`. Leave the preview launcher running. Use its original private directory path. A pull of these verification tools and the lint dependency lockfile does not require a preview restart or rebuild.
+
+```bash
+git pull --ff-only
+node scripts/verify-protected-preview.mjs /tmp/unfold-device-preview.YOUR_ORIGINAL_DIRECTORY
+```
+
+The command uses existing private fixture files. It derives the exact forwarded HTTPS origin, uses GitHub's scoped Codespace token only if the port asks for GitHub authorization, and refuses any backend that is not on loopback. It creates uniquely named fictional members and removes them after the run. It leaves the original tester profiles, moderator credentials, policy and authenticator untouched. Copy only the `PASS`, `OPEN`, `FAIL` and cleanup lines into the release record. The command uses the documented GitHub port authentication flow. [GitHub port forwarding](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace#using-command-line-tools-and-rest-clients-to-access-ports)
+
+The check covers the access gate, cookie flags, sign-in, Home, role boundaries, invite-only registration, For You, Explore, Search, New, intention filtering, Reconsider, Undo Pass, refresh, compatibility explanations, profile editing, private bio, scoped Realtime, matching, scenario privacy, mutual photo consent and withdrawal, chat, unread counts, quiet hours, VAPID key format, reporting and moderation permissions. The script verifies that the Trust Centre denies an administrator session without MFA. Use the confirmed earlier isolated TOTP and appeal evidence for the positive paths until a physical administrator test is complete. [Earlier moderated workflows](UNFOLD_2_1_FEATURE_CANDIDATE.md)
+
+## Physical Android and iPhone checks
+
+Use the exact forwarded preview link in a top-level tab. Complete GitHub's **Continue** prompt if shown, then the UNFOLD access gate and fictional member sign-in. Keep the two fictional tester accounts separate and use only generated or existing synthetic portraits.
+
+1. **Android Chrome.** Open Chrome's menu and choose **Install app** or **Add to Home screen**. Open UNFOLD from the app launcher, sign in from the installed app if needed, then fully close and reopen it. Verify Home opens, the wordmark stays within the account, and the app recovers after reconnecting. Keep Play Protect enabled.
+2. **iPhone Safari.** Use Safari **Share → Add to Home Screen**, enable **Open as Web App** when offered and tap **Add**. Open UNFOLD from its icon and authenticate there if needed. Fully quit and reopen, then load Discover, search for the paired synthetic member, and verify authenticated Home via the wordmark. Web Push on iPhone requires iOS 16.4 or later and the Home Screen web app. [WebKit Web Push](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)
+3. **Safari quiet hours and live changes.** In the installed app, set `22:00` to `08:00` with zone `Asia/Kolkata`, save, reopen and verify both values. Try an incomplete range and confirm the validation message. Complete a synthetic match, jointly reveal portraits, withdraw one consent and confirm the other device loses access. Check live typing, message delivery and reconnect.
+4. **Actual Web Push.** Enable background notifications from the installed app after accepting the OS prompt. Allow messages, choose quiet hours that exclude the current time, and send a new message from the other account. Repeat in foreground, with the app backgrounded, and with the recipient device locked. Expect generic text and no sender or message content. Verify the unread count increases and clears after opening the chat. Check any app icon indicator the OS or launcher supports, record its actual behavior, then disable notifications for that device and confirm a new message still appears in-app with no device alert. Repeat inside quiet hours and with the message category disabled to verify suppression.
+5. Record the device, OS and browser version, test time, foreground or background state, exact checkpoint and result. Use redacted synthetic evidence only. A local VAPID check or DevTools-injected event is separate from provider delivery.
+
+## Dependency advisory
+
+The new npm advisory was **GHSA-3924-r96c-gp9w** with low severity and CVSS 3.7. The affected `minimatch@11.0.9` came from the development-only TypeScript ESLint parser path. Production-only audit found zero advisories. The lockfile updated just that dependency to the advisory's patched `11.0.10`; a fresh full lockfile audit reported zero advisories. [GitHub advisory](https://github.com/advisories/GHSA-3924-r96c-gp9w)
+
+## Owner-only release requirements
+
+- Provide the synthetic command's result and complete the physical checks. Codespace credentials stay inside the existing Codespace.
+- For integrations that will be enabled, use the private configuration in the [provider handoff](UNFOLD_2_1_PREVIEW_HANDOFF.md#exact-private-provider-configuration). External SMTP delivery, live Google OAuth, Turnstile and Gemini reranking require owner-approved provider access. Keep public registration disabled.
+- Keep production promotion on hold until the hosted and physical evidence is reviewed and the owner explicitly approves promotion. Additional expenditure for this round was ₹0.

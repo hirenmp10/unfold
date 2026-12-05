@@ -1,5 +1,7 @@
 # UNFOLD 2.1 protected preview and provider verification
 
+The [hosted verification record](UNFOLD_2_1_HOSTED_VERIFICATION.md) contains the verification command for the existing Codespace and the physical-device checklist.
+
 The application candidate is `70a5c90` on `unfold-v2.1-release-verification`. The preview scripts and this record are separate from the application build. The production beta still serves `770d173` with invite-only admission. The eLitmus evaluator serves its separate release. Additional expenditure was ₹0. [Beta](https://unfold-v2-beta.vercel.app) · [Evaluator](https://unfold-azure-one.vercel.app/demo)
 
 ## Verified in this round
