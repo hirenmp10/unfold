@@ -15,20 +15,36 @@ for file in .env .env.local .env.production .env.production.local; do
 done
 
 docker info >/dev/null
-state=$(mktemp -d "${TMPDIR:-/tmp}/unfold-device-preview.XXXXXXXX")
 export UNFOLD_PREVIEW_ORIGIN="https://${CODESPACE_NAME}-3400.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}"
 export UNFOLD_PREVIEW_ACCESS_CODE
-UNFOLD_PREVIEW_ACCESS_CODE=$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))")
-printf '%s\n' "$UNFOLD_PREVIEW_ACCESS_CODE" > "$state/preview-access.txt"
-
-npm ci
-if npx supabase status >/dev/null 2>&1; then
-  echo 'A local Supabase stack already exists. Use a fresh Codespace for this preview.'
+resume=false
+if [[ $# -eq 2 && "$1" == --resume ]]; then
+  resume=true
+  state=$(realpath -e -- "$2")
+  if [[ ! -O "$state" || "$(stat -c '%a' "$state")" != 700 ||
+        ! -f "$state/preview-access.txt" || ! -f "$state/vapid.env" ||
+        ! -f "$state/supabase.env" || ! -f "$state/synthetic-testers.json" || ! -f .next/BUILD_ID ]]; then
+    echo 'Resume requires the original private preview directory and an existing build.'
+    exit 1
+  fi
+  npx --no-install supabase status >/dev/null
+  UNFOLD_PREVIEW_ACCESS_CODE=$(<"$state/preview-access.txt")
+elif [[ $# -eq 0 ]]; then
+  state=$(mktemp -d "${TMPDIR:-/tmp}/unfold-device-preview.XXXXXXXX")
+  UNFOLD_PREVIEW_ACCESS_CODE=$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))")
+  printf '%s\n' "$UNFOLD_PREVIEW_ACCESS_CODE" > "$state/preview-access.txt"
+  npm ci
+  if npx supabase status >/dev/null 2>&1; then
+    echo 'A local Supabase stack already exists. Use a fresh Codespace for this preview.'
+    exit 1
+  fi
+  npx supabase start -x imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,studio
+  npx supabase status -o env > "$state/supabase.env"
+else
+  echo 'Usage: start-protected-preview.sh [--resume PRIVATE_PREVIEW_DIRECTORY]'
   exit 1
 fi
-npx supabase start -x imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,studio
-npx supabase status -o env > "$state/supabase.env"
-# Read only the freshly generated connection for this Codespace.
+# Reuse only the connection generated for this Codespace's isolated stack.
 source "$state/supabase.env"
 if [[ "$API_URL" != 'http://127.0.0.1:54321' && "$API_URL" != 'http://localhost:54321' ]]; then
   echo 'Unexpected Supabase endpoint. It must use the new loopback stack.'
@@ -50,11 +66,15 @@ else
 fi
 export BETA_INVITE_MAIL_ENABLED=false BETA_SMTP_CONFIGURED=false BETA_TURNSTILE_SITE_KEY= BETA_TURNSTILE_SECRET_KEY=
 export PUSH_VAPID_SUBJECT="$UNFOLD_PREVIEW_ORIGIN" PUSH_VAPID_PUBLIC_KEY PUSH_VAPID_PRIVATE_KEY
-node --input-type=commonjs -e "const {publicKey,privateKey}=require('web-push').generateVAPIDKeys(); process.stdout.write('PUSH_VAPID_PUBLIC_KEY='+publicKey+'\\nPUSH_VAPID_PRIVATE_KEY='+privateKey+'\\n')" > "$state/vapid.env"
+if [[ "$resume" == false ]]; then
+  node --input-type=commonjs -e "const {publicKey,privateKey}=require('web-push').generateVAPIDKeys(); process.stdout.write('PUSH_VAPID_PUBLIC_KEY='+publicKey+'\\nPUSH_VAPID_PRIVATE_KEY='+privateKey+'\\n')" > "$state/vapid.env"
+fi
 source "$state/vapid.env"
 
-node --import tsx scripts/bootstrap-beta.ts synthetic-owner@example.com "$state/synthetic-owner-invite.txt"
-npm run build
+if [[ "$resume" == false ]]; then
+  node --import tsx scripts/bootstrap-beta.ts synthetic-owner@example.com "$state/synthetic-owner-invite.txt"
+  npm run build
+fi
 node node_modules/next/dist/bin/next start --hostname 127.0.0.1 > "$state/application.log" 2>&1 &
 app=$!
 trap 'kill "$app" 2>/dev/null || true' EXIT
@@ -63,7 +83,9 @@ for attempt in {1..30}; do
   sleep 1
 done
 curl --silent --fail --output /dev/null http://localhost:3000/login
-node scripts/seed-protected-preview.mjs "$state"
+if [[ "$resume" == false ]]; then
+  node scripts/seed-protected-preview.mjs "$state"
+fi
 printf 'Private preview setup files are in %s\n' "$state"
 printf 'HTTPS origin after port 3400 is forwarded by Codespaces: %s\n' "$UNFOLD_PREVIEW_ORIGIN"
 node scripts/protected-preview.mjs

@@ -18,7 +18,8 @@ const same=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),create
 const accessPath='/__preview-access'
 const bridgePath='/__preview-browser.js'
 const socketPath='/realtime/v1/websocket'
-const privateHeaders={'cache-control':'private, no-store','x-robots-tag':'noindex, nofollow'}
+const codespacesRelay=preview.protocol==='https:'&&/^[a-z0-9-]+-3400\.app\.github\.dev$/.test(preview.hostname)
+const privateHeaders={'cache-control':'private, no-store','x-robots-tag':'noindex, nofollow','x-unfold-preview':'gateway'}
 const allowedHost=req=>(req.headers['x-forwarded-host']??req.headers.host)===preview.host
 const cookies=req=>(req.headers.cookie??'').split(';').map(part=>part.trim())
 const isAuthorized=req=>same(cookies(req).find(part=>part.startsWith(cookie+'='))?.slice(cookie.length+1)??'',session)
@@ -37,8 +38,22 @@ const bridge=`(() => {
   };
 })();`
 
+function fromPreview(req) {
+  const site=req.headers['sec-fetch-site']
+  if(site==='cross-site'||site==='same-site')return false
+  if(req.headers.origin===preview.origin)return true
+  // Browser Fetch Metadata is forbidden to page scripts. Require an exact
+  // same-origin signal if the Codespaces relay changes or omits Origin.
+  return codespacesRelay&&site==='same-origin'
+}
+
+function denyOrigin(res) {
+  return res.writeHead(403,{...privateHeaders,'content-type':'text/plain; charset=utf-8'})
+    .end('Open the preview in its own tab and submit from that page.')
+}
+
 async function authorize(req,res) {
-  if(req.headers.origin!==preview.origin)return res.writeHead(403,privateHeaders).end()
+  if(!fromPreview(req))return denyOrigin(res)
   let body=''
   for await (const chunk of req) {
     body+=chunk
@@ -67,13 +82,14 @@ const server=createServer((req,res)=>{
     return res.writeHead(401,privateHeaders).end()
   }
   if(/^\/(realtime|auth|rest|storage)\//.test(path))return res.writeHead(404,privateHeaders).end()
-  if(!['GET','HEAD'].includes(req.method)&&req.headers.origin!==preview.origin)return res.writeHead(403,privateHeaders).end()
+  const write=!['GET','HEAD'].includes(req.method)
+  if(write&&!fromPreview(req))return denyOrigin(res)
   if(path===bridgePath)return res.writeHead(200,{...privateHeaders,'content-type':'text/javascript'}).end(bridge)
 
   const headers={...req.headers,host:app.host,'accept-encoding':'identity',
     cookie:cookies(req).filter(part=>!part.startsWith(cookie+'=')).join('; ')}
   for(const key of Object.keys(headers))if(key.startsWith('x-forwarded-'))delete headers[key]
-  if(headers.origin===preview.origin)headers.origin=app.origin
+  if(write||headers.origin===preview.origin)headers.origin=app.origin
   const upstream=httpRequest(app.origin+req.url,{method:req.method,headers},incoming=>{
     const output={...incoming.headers,...privateHeaders}
     if(output.location?.startsWith(app.origin+'/'))output.location=preview.origin+output.location.slice(app.origin.length)
@@ -105,7 +121,7 @@ const server=createServer((req,res)=>{
 })
 
 server.on('upgrade',(req,socket,head)=>{
-  if(!allowedHost(req)||!isAuthorized(req)||req.headers.origin!==preview.origin||
+  if(!allowedHost(req)||!isAuthorized(req)||!fromPreview(req)||
      !req.url?.startsWith(socketPath+'?')||req.headers.upgrade?.toLowerCase()!=='websocket')return socket.destroy()
   const upstream=connect(Number(supabase.port),supabase.hostname,()=>{
     const headers={host:supabase.host,origin:app.origin,connection:'Upgrade',upgrade:'websocket'}

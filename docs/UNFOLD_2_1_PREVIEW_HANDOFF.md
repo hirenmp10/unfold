@@ -19,6 +19,19 @@ The application candidate is `70a5c90` on `unfold-v2.1-release-verification`. Th
 3. In the Codespace **Ports** panel, forward only port **3400**. For a tester who cannot open the owner's private port, set visibility to **Public** for port 3400 only after verifying the launcher access page. The route remains gated by its generated code. Keep the application and Supabase ports private. Distribute the access code and the matching fictional account privately to each authorized tester. Use the exact URL shown in the Ports panel and confirm an anonymous request reaches the gate and an authorized tester can reach Home before sharing the URL.
 4. Run the [physical iPhone, Android and Web Push checks](UNFOLD_2_1_RELEASE_VERIFICATION.md#physical-installation-and-safari-checkpoints). On physical iPhone, install from Safari and open the Home Screen app before invoking the permission prompt. Through the protected origin, subscribe two fictional testers on their own devices. Send outside quiet hours, check a generic alert and badge while open and closed, then verify category suppression, overnight quiet hours and no further delivery after disabling the device. Preserve only redacted synthetic observations. Stop the Codespace when done.
 
+### Codespaces browser forwarding
+
+Open the exact forwarded HTTPS address in a top-level browser tab. GitHub may show **Codespaces Access Port** on the first visit in each browser session. Select its **Continue** button before using the separate UNFOLD access form. A plain curl GET can return the UNFOLD form while Chrome is still on the GitHub prompt. Keep port 3400 public with **HTTP** as its local forwarding protocol. GitHub terminates HTTPS on the public address and changes a public port to private when its local protocol is changed to HTTPS. [GitHub port forwarding](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace#using-https-forwarding) · [Dev Tunnels security](https://learn.microsoft.com/en-us/azure/developer/dev-tunnels/security#interstitial-anti-phishing-page)
+
+If updating a running preview, stop the launcher with **Ctrl+C** in its Codespace terminal, then run these commands from the verification branch. Use the original private directory printed when the Codespace preview was first launched.
+
+```bash
+git pull --ff-only
+bash scripts/start-protected-preview.sh --resume /tmp/unfold-device-preview.REPLACE_WITH_ORIGINAL_DIRECTORY
+```
+
+Resume reuses the existing build, access code, VAPID keys, and synthetic database. When diagnosing a 403, `X-Unfold-Preview: gateway` identifies a response from the updated gateway. Its origin-denial response and incorrect-code response have different text. A 403 before GitHub's prompt or before the UNFOLD form can be diagnosed using the document URL, method, status, response text and response header names in Chrome DevTools. Leave cookies, access codes, and authorization values out of the diagnostic.
+
 ## Exact private provider configuration
 
 The live providers below need their owner-held credentials or verified sender. Enter them through the stated secrets dashboards. Use an independent hosted Supabase project and Preview-only variables when testing public hostname integration end to end. Keep `BETA_REGISTRATION_MODE=invite_only`, `BETA_PUBLIC_REGISTRATION_APPROVED=false` and the private database launch policy closed. Provisioning a third hosted Supabase project within an authorized free slot must precede that Vercel option.
