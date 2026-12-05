@@ -77,3 +77,23 @@ jobs:
               E2E_BETA_RELEASE=true E2E_BROWSER=webkit \
               "${test_command[@]}"
           fi
+      - name: Exercise the same verification command used in the protected Codespace
+        if: matrix.display == 'headless'
+        run: |
+          umask 077
+          state=$(mktemp -d)
+          sed 's/:55401/:54321/g' "$RUNNER_TEMP/supa-env" > "$state/supabase.env"
+          node -e 'process.stdout.write(JSON.stringify({email:"beta-admin@example.com",password:"DisposableBrowserFixture51!"}))' > "$state/synthetic-administrator.json"
+          export UNFOLD_PREVIEW_ACCESS_CODE
+          UNFOLD_PREVIEW_ACCESS_CODE=$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')
+          printf '%s\n' "$UNFOLD_PREVIEW_ACCESS_CODE" > "$state/preview-access.txt"
+          node -e 'const net=require("node:net");net.createServer(socket=>{const upstream=net.connect(55401,"127.0.0.1");socket.pipe(upstream).pipe(socket);upstream.on("error",()=>socket.destroy());socket.on("error",()=>upstream.destroy())}).listen(54321,"127.0.0.1")' &
+          proxy=$!
+          UNFOLD_PREVIEW_ORIGIN=http://localhost:3400 node scripts/protected-preview.mjs &
+          gateway=$!
+          trap 'kill "$proxy" "$gateway" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 15); do
+            if curl -fsS -o /dev/null http://localhost:3400/__preview-access; then break; fi
+            sleep 1
+          done
+          UNFOLD_PREVIEW_CHECK_LOCAL=true node scripts/verify-protected-preview.mjs "$state"
