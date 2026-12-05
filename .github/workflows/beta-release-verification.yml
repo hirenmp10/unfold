@@ -41,6 +41,7 @@ jobs:
           NEXT_PUBLIC_UNFOLD_BETA=true
           NEXT_PUBLIC_ENABLE_DEMO=false
           ENV
+          node --input-type=commonjs -e 'const {publicKey,privateKey}=require("web-push").generateVAPIDKeys();console.log("PUSH_VAPID_SUBJECT=mailto:release@example.com\nPUSH_VAPID_PUBLIC_KEY="+publicKey+"\nPUSH_VAPID_PRIVATE_KEY="+privateKey)' >> .env.local
           psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f tests/integration/beta-boundaries.sql -f tests/integration/beta-features.sql
           node --env-file=.env.local --import tsx scripts/bootstrap-beta.ts beta-admin@example.com "$RUNNER_TEMP/first-code"
       - run: npm run build

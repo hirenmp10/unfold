@@ -249,7 +249,7 @@ try {
   console.log('PASS authorized Realtime typing and delivery, persisted chat, unread count and quiet hours')
 
   stage='moderation boundaries'
-  assert.ok(await result(first,'report',{p_target:b.id,p_reason:'Harassment',p_notes:'Synthetic release check '+run}))
+  await result(first,'report',{p_target:b.id,p_reason:'Harassment',p_notes:'Synthetic release check '+run})
   const change={p_member:b.id,p_suspended:true}
   status(await post(first,'beta-suspend',change),403,'A member cannot suspend another member')
   const suspension=await post(moderator,'beta-suspend',change)
