@@ -18,8 +18,10 @@ docker info >/dev/null
 export UNFOLD_PREVIEW_ORIGIN="https://${CODESPACE_NAME}-3400.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}"
 export UNFOLD_PREVIEW_ACCESS_CODE
 resume=false
-if [[ $# -eq 2 && "$1" == --resume ]]; then
+verify_release=false
+if [[ $# -eq 2 && ( "$1" == --resume || "$1" == --verify-release ) ]]; then
   resume=true
+  if [[ "$1" == --verify-release ]]; then verify_release=true; fi
   state=$(realpath -e -- "$2")
   if [[ ! -O "$state" || "$(stat -c '%a' "$state")" != 700 ||
         ! -f "$state/preview-access.txt" || ! -f "$state/vapid.env" ||
@@ -41,7 +43,7 @@ elif [[ $# -eq 0 ]]; then
   npx supabase start -x imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,studio
   npx supabase status -o env > "$state/supabase.env"
 else
-  echo 'Usage: start-protected-preview.sh [--resume PRIVATE_PREVIEW_DIRECTORY]'
+  echo 'Usage: start-protected-preview.sh [--resume|--verify-release PRIVATE_PREVIEW_DIRECTORY]'
   exit 1
 fi
 # Reuse only the connection generated for this Codespace's isolated stack.
@@ -74,6 +76,10 @@ source "$state/vapid.env"
 if [[ "$resume" == false ]]; then
   node --import tsx scripts/bootstrap-beta.ts synthetic-owner@example.com "$state/synthetic-owner-invite.txt"
   npm run build
+elif [[ "$verify_release" == true ]]; then
+  npm ci
+  npm run build
+  printf 'Built candidate %s\n' "$(git rev-parse HEAD)"
 fi
 node node_modules/next/dist/bin/next start --hostname 127.0.0.1 > "$state/application.log" 2>&1 &
 app=$!
@@ -88,4 +94,16 @@ if [[ "$resume" == false ]]; then
 fi
 printf 'Private preview setup files are in %s\n' "$state"
 printf 'HTTPS origin after port 3400 is forwarded by Codespaces: %s\n' "$UNFOLD_PREVIEW_ORIGIN"
-node scripts/protected-preview.mjs
+if [[ "$verify_release" == false ]]; then
+  node scripts/protected-preview.mjs
+else
+  node scripts/protected-preview.mjs &
+  gateway=$!
+  trap 'kill "$gateway" "$app" 2>/dev/null || true' EXIT
+  for attempt in {1..15}; do
+    if curl --silent --fail --output /dev/null --header "Host: ${UNFOLD_PREVIEW_ORIGIN#https://}" http://localhost:3400/__preview-access; then break; fi
+    sleep 1
+  done
+  node scripts/verify-protected-preview.mjs "$state"
+  wait "$gateway"
+fi
