@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import {createECDH,randomBytes,randomUUID} from 'node:crypto'
 import {readFile,stat} from 'node:fs/promises'
 import {join} from 'node:path'
-import WebSocket from 'next/dist/compiled/ws/index.js'
 import {isRelaySignIn,previewRequestHeaders,previewResponseDiagnostic} from './preview-forwarding.mjs'
+
+import {PreviewCheckError,subscribePreview,transportFailure} from './preview-realtime.mjs'
 
 const state=process.argv[2]
 const local=process.env.UNFOLD_PREVIEW_CHECK_LOCAL==='true'
@@ -30,6 +31,9 @@ const publishable=stackSetting('PUBLISHABLE_KEY')??stackSetting('ANON_KEY')
 assert(publishable,'Missing preview Realtime public key.')
 
 let relayToken
+const diagnostics=[]
+const probes=new Set()
+const trace=message=>diagnostics.push(message)
 function client(){
   const cookies=new Map()
   return {
@@ -40,9 +44,16 @@ function client(){
       if(cookies.size)headers.Cookie=Array.from(cookies,([k,v])=>k+'='+v).join('; ')
       if(method!=='GET')Object.assign(headers,previewRequestHeaders(origin,requestOrigin))
       if(type||data!==undefined)headers['Content-Type']=type??'application/json'
-      const reply=await fetch(origin+path,{
-        method,headers,body:data===undefined?body:JSON.stringify(data),redirect:'manual',signal:AbortSignal.timeout(15000),
-      })
+      const route=path.startsWith('/api/photo/')?'/api/photo/[member]':path
+      let reply
+      try {
+        reply=await fetch(origin+path,{
+          method,headers,body:data===undefined?body:JSON.stringify(data),redirect:'manual',signal:AbortSignal.timeout(15000),
+        })
+      } catch(error){
+        throw new PreviewCheckError(method+' '+route+' — '+transportFailure(error))
+      }
+      trace(method+' '+route+' — '+previewResponseDiagnostic(reply.status,name=>reply.headers.get(name),origin))
       for(const header of reply.headers.getSetCookie()){
         const [pair]=header.split(';')
         const idx=pair.indexOf('=')
@@ -62,7 +73,9 @@ function status(reply,expected,label){
   return reply
 }
 async function result(session,operation,data={}){
-  return status(await post(session,operation,data),200,operation).json()
+  const reply=status(await post(session,operation,data),200,operation)
+  try { return await reply.json() }
+  catch { throw new PreviewCheckError(operation+' — invalid or incomplete JSON response') }
 }
 async function admit(session){
   const reply=status(await session.call('/__preview-access',{
@@ -72,52 +85,63 @@ async function admit(session){
   assert(reply.headers.getSetCookie().some(c=>/HttpOnly/i.test(c)&&
     (local||(/^__Host-unfold-preview=/.test(c)&&/; Secure/i.test(c)))),'Gate cookie security')
 }
-function realtime(channel,session,accessToken,changes){
-  const url=new URL('/realtime/v1/websocket',origin.replace(/^http/,'ws'))
+function realtime(name,session,accessToken,changes,path='forwarded',token=relayToken){
+  const endpoint=path==='direct backend'?backend.origin:path==='loopback gateway'?'http://127.0.0.1:3400':origin
+  const url=new URL('/realtime/v1/websocket',endpoint.replace(/^http/,'ws'))
   url.searchParams.set('apikey',publishable)
   url.searchParams.set('vsn','1.0.0')
-  const headers={...previewRequestHeaders(origin,origin),
-    'Sec-Fetch-Mode':'websocket',Cookie:Array.from(session.cookies,([k,v])=>k+'='+v).join('; ')}
-  if(relayToken)headers['X-Github-Token']=relayToken
-  const socket=new WebSocket(url,{headers,handshakeTimeout:12000})
-  const events=[]
-  const topic='realtime:'+channel
-  const ready=new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>reject(new Error('No scoped Realtime subscription acknowledgement.')),15000)
-    socket.once('open',()=>socket.send(JSON.stringify({topic,event:'phx_join',ref:'1',payload:{
-      access_token:accessToken,config:{postgres_changes:changes,private:false},
-    }})))
-    socket.on('error',()=>{clearTimeout(timer);reject(new RealtimeHandshakeError('No HTTP response from Realtime transport.'))})
-    socket.once('unexpected-response',(_request,response)=>{
-      clearTimeout(timer)
-      const diagnostic=previewResponseDiagnostic(response.statusCode,name=>response.headers[name],origin)
-      reject(new RealtimeHandshakeError(diagnostic))
-      response.resume()
-      socket.terminate()
-    })
-    socket.on('message',raw=>{
-      const event=JSON.parse(String(raw))
-      if(event.topic!==topic)return
-      if(event.event==='postgres_changes')events.push(event.payload.data)
-      if(event.event!=='phx_reply')return
-      clearTimeout(timer)
-      if(event.payload.status==='ok'&&event.payload.response?.postgres_changes?.length===changes.length)resolve()
-      else reject(new Error('Scoped Realtime subscription was rejected.'))
-    })
-  })
-  return {
-    ready,
-    stop:()=>socket.terminate(),
-    async event(test,label){
-      for(let attempt=0;attempt<50;attempt++){
-        if(events.some(test))return
-        await new Promise(resolve=>setTimeout(resolve,200))
-      }
-      throw new Error(label+' event did not arrive.')
-    },
+  const headers={...previewRequestHeaders(origin,origin),'Sec-Fetch-Mode':'websocket'}
+  if(path!=='direct backend'){
+    const probe=randomBytes(6).toString('hex')
+    probes.add(probe)
+    trace(path+' WebSocket probe '+probe)
+    url.searchParams.set('preview_probe',probe)
+    headers.Cookie=Array.from(session.cookies,([k,v])=>k+'='+v).join('; ')
+    if(path==='loopback gateway')headers.Host=host
+    else if(token)headers['X-Github-Token']=token
+  } else headers.Origin='http://localhost:3000'
+  const channel=subscribePreview({path,url,origin,headers,topic:'realtime:'+name,accessToken,changes,trace})
+  subscriptions.push(channel)
+  return channel
+}
+async function forwardedRealtime(name,session,accessToken,changes){
+  const channel=realtime(name,session,accessToken,changes)
+  try { await channel.ready; return channel }
+  catch(error){
+    if(local||relayToken||!process.env.GITHUB_TOKEN||!error.message.includes('GitHub relay'))throw error
+    trace('Forwarded WebSocket challenged by the GitHub relay. Retrying with Codespaces relay authorization.')
+    const authorized=realtime(name,session,accessToken,changes,'forwarded',process.env.GITHUB_TOKEN)
+    await authorized.ready
+    return authorized
   }
 }
-class RealtimeHandshakeError extends Error {}
+function realtimeControls(name,session,accessToken,changes){
+  if(local)return []
+  return ['direct backend','loopback gateway'].map(path=>{
+    const channel=realtime(name+'-control',session,accessToken,changes,path)
+    const ready=channel.ready.then(()=>channel,error=>{trace(error.message);return null})
+    return {ready}
+  })
+}
+function eventWithControls(channel,controls,filter,label){
+  const localEvents=controls.map(async control=>{
+    const comparator=await control.ready
+    if(comparator)await comparator.event(filter,label).catch(error=>trace(error.message))
+  })
+  return channel.event(filter,label).catch(async error=>{
+    await Promise.all(localEvents)
+    throw error
+  })
+}
+async function showGatewayCheckpoints(){
+  try {
+    const log=await readFile(join(state,'gateway.log'),'utf8')
+    for(const line of log.split('\n')){
+      const parts=/^preview-ws ([a-f0-9]{12}) (upgrade received|connected to loopback|loopback HTTP [1-5][0-9]{2}|loopback connection error|rejected (?:endpoint|authorization|origin))$/.exec(line)
+      if(parts&&probes.has(parts[1]))console.error('DIAG gateway '+parts[1]+' '+parts[2])
+    }
+  } catch { /* CI may run with gateway stdout instead of a file. */ }
+}
 
 const profile={city:'Chennai',pronouns:'',min_age:18,max_age:50,strict_intention:false,
   intention:'Long-term relationship',interests:['Reading','Coffee walks'],personal_values:['Curiosity'],lifestyle:2,
@@ -196,45 +220,66 @@ try {
   assert(!(await browse(second,'explore')).cards.some(card=>JSON.stringify(card).includes(bio)),'Private bio leaked in Discover')
   console.log('PASS For You, Explore, Search, New, filters, pass, Reconsider, Undo, refresh and private bio')
 
-  stage='Realtime matching and photo consent'
+  stage='Realtime matching and photo consent / issue member token'
   const rt=await result(second,'beta-realtime')
-  const accountChannel=realtime('account-'+b.id,second,rt.accessToken,
-    [{event:'*',schema:'public',table:'beta_refresh',filter:'member=eq.'+b.id}])
-  subscriptions.push(accountChannel)
-  await accountChannel.ready
-  assert.equal((await result(first,'decide',{p_target:b.id,p_decision:'interest'})).match_id,null)
-  await accountChannel.event(event=>event.table==='beta_refresh'&&event.record?.member===b.id,'Incoming-interest')
+  assert(typeof rt.accessToken==='string'&&rt.accessToken.length>0,'Member Realtime token was issued')
+  const filters=[{event:'*',schema:'public',table:'beta_refresh',filter:'member=eq.'+b.id}]
+  const controls=realtimeControls('account-'+b.id,second,rt.accessToken,filters)
+  stage='Realtime matching and photo consent / acknowledge account subscription'
+  const accountChannel=await forwardedRealtime('account-'+b.id,second,rt.accessToken,filters).catch(async error=>{
+    await Promise.all(controls.map(control=>control.ready))
+    throw error
+  })
+  await Promise.all(controls.map(control=>control.ready))
+  stage='Realtime matching and photo consent / submit first interest'
+  assert.equal((await result(first,'decide',{p_target:b.id,p_decision:'interest'})).match_id,null,'First interest remains pending')
+  stage='Realtime matching and photo consent / deliver incoming interest'
+  await eventWithControls(accountChannel,controls,event=>event.table==='beta_refresh'&&event.record?.member===b.id,'incoming interest')
+  stage='Realtime matching and photo consent / create mutual match'
   const {match_id:match}=await result(second,'decide',{p_target:a.id,p_decision:'interest'})
   assert(match,'Mutual interest must create a match')
+
+  stage='Realtime matching and photo consent / read fictional upload fixture'
   const portrait=await readFile('public/cafe.webp')
-  for(const session of [first,second]){
+  for(const [index,session] of [first,second].entries()){
+    stage='Realtime matching and photo consent / upload portrait for member '+(index+1)
     status(await session.call('/api/photo',{method:'POST',body:portrait,type:'image/webp'}),200,'Synthetic portrait upload')
+    stage='Realtime matching and photo consent / submit icebreaker for member '+(index+1)
     await result(session,'progress',{p_match:match,p_step:'icebreaker',p_value:'A fictional reading checkpoint.'})
   }
+  stage='Realtime matching and photo consent / load and submit first scenario answer'
   const initial=await result(first,'journey',{p_match:match})
+  assert(initial.options?.length>=2,'Journey supplied scenario options')
   await result(first,'progress',{p_match:match,p_step:'scenario',p_value:initial.options[0]})
+  stage='Realtime matching and photo consent / verify answer privacy and submit second answer'
   const partner=await result(second,'journey',{p_match:match})
-  assert.equal(partner.their_answer,null)
+  assert.equal(partner.their_answer,null,'Partner answer stays hidden before submitting')
   await result(second,'progress',{p_match:match,p_step:'scenario',p_value:initial.options[1]})
   const media='/api/photo/'+b.id+'?match='+match
+  stage='Realtime matching and photo consent / verify denial before consent'
   status(await first.call(media),404,'Hidden before consent')
+  stage='Realtime matching and photo consent / save first consent and verify denial'
+  assert(initial.own_photo_version,'First portrait has a version')
   await result(first,'progress',{p_match:match,p_step:'photo',p_value:'yes',p_photo_version:initial.own_photo_version})
   status(await first.call(media),404,'One member cannot reveal a portrait')
+  stage='Realtime matching and photo consent / save mutual consent and verify participant access'
+  assert(partner.own_photo_version,'Second portrait has a version')
   await result(second,'progress',{p_match:match,p_step:'photo',p_value:'yes',p_photo_version:partner.own_photo_version})
   status(await first.call(media),200,'Mutually consented portrait')
+  stage='Realtime matching and photo consent / verify outsider media denial'
   status(await outsider.call(media),404,'Outsider cannot read a consented portrait')
+  stage='Realtime matching and photo consent / withdraw consent and verify revocation'
   await result(second,'progress',{p_match:match,p_step:'photo',p_value:'no'})
   status(await first.call(media),404,'Revoked portrait')
+  stage='Realtime matching and photo consent / verify outsider chat denial'
   status(await post(outsider,'beta-chat-snapshot',{p_match:match}),403,'Outsider cannot read chat')
   console.log('PASS scoped Realtime interest, matching, private choices, photo version consent and withdrawal')
 
   stage='Realtime messaging and notifications'
-  const conversation=realtime('connection-'+match,second,rt.accessToken,[
+  const conversation=await forwardedRealtime('connection-'+match,second,rt.accessToken,[
     {event:'INSERT',schema:'public',table:'messages',filter:'match_id=eq.'+match},
     {event:'*',schema:'public',table:'beta_typing',filter:'match_id=eq.'+match},
   ])
-  subscriptions.push(conversation)
-  await conversation.ready
   await result(first,'beta-typing',{p_match:match})
   await conversation.event(event=>event.table==='beta_typing'&&event.record?.user_id===a.id,'Recipient typing')
   const message='Synthetic release message '+run
@@ -273,9 +318,11 @@ try {
   }
   console.log('PASS fictional reporting, moderator enforcement and restoration policy')
 } catch(error){
-  const detail=error instanceof RealtimeHandshakeError?'Realtime handshake: '+error.message:
-    error instanceof assert.AssertionError?error.message:'Transport or setup error. Check the Codespace app and gateway logs.'
+  const detail=error instanceof PreviewCheckError?error.message:
+    error instanceof assert.AssertionError?error.message.split('\n',1)[0]:'Local verification setup or response processing failed.'
   console.error('FAIL '+stage+': '+detail)
+  for(const item of diagnostics.slice(-36))console.error('DIAG '+item)
+  await showGatewayCheckpoints()
   process.exitCode=1
 } finally {
   for(const subscription of subscriptions)subscription.stop()

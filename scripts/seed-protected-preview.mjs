@@ -1,4 +1,4 @@
-import {readFile,writeFile,rename} from 'node:fs/promises'
+import {chmod,lstat,mkdtemp,readFile,writeFile,rename,rmdir,unlink} from 'node:fs/promises'
 import {join} from 'node:path'
 import {createHash,randomBytes} from 'node:crypto'
 import pg from 'pg'
@@ -27,10 +27,28 @@ const db=new pg.Client({connectionString:database.href})
 
 async function credentials(file,fallback){
   const path=join(directory,file)
-  try {return JSON.parse(await readFile(path,'utf8'))}
+  async function protect(target) {
+    const info=await lstat(target)
+    if(!info.isFile()||info.uid!==process.getuid()||info.nlink!==1)throw new Error('Unsafe preview credential file.')
+    await chmod(target,0o600)
+    if(((await lstat(target)).mode&0o777)!==0o600)throw new Error('Preview credential file is not owner-only.')
+  }
+  try {
+    await protect(path)
+    return JSON.parse(await readFile(path,'utf8'))
+  }
   catch(error){if(error.code!=='ENOENT')throw error}
-  await writeFile(path+'.new',JSON.stringify(fallback,null,2),{mode:0o600})
-  await rename(path+'.new',path)
+  const temporary=await mkdtemp(join(directory,'.credentials-'))
+  const candidate=join(temporary,file)
+  try {
+    await writeFile(candidate,JSON.stringify(fallback,null,2),{mode:0o600,flag:'wx'})
+    await protect(candidate)
+    await rename(candidate,path)
+    await protect(path)
+  } finally {
+    await unlink(candidate).catch(error=>{if(error.code!=='ENOENT')throw error})
+    await rmdir(temporary)
+  }
   return fallback
 }
 function client() {

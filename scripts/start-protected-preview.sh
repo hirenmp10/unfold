@@ -19,8 +19,27 @@ docker info >/dev/null
 state="$PWD/.unfold-preview"
 git check-ignore -q -- "$state/" || { echo 'The private preview directory must be ignored by Git.'; exit 1; }
 [[ ! -L "$state" ]] || { echo 'The preview directory cannot be a symlink.'; exit 1; }
-private_file() { [[ -f "$1" && ! -L "$1" && -O "$1" && "$(stat -c '%a' "$1")" == 600 ]]; }
-atomic_write() { cat > "$1.new"; mv -f -- "$1.new" "$1"; }
+mkdir -p -m 700 -- "$state"
+[[ -O "$state" && "$(stat -c '%a' "$state")" == 700 ]] || { echo 'The preview directory must be owner-only.'; exit 1; }
+owned_file() { [[ -f "$1" && ! -L "$1" && -O "$1" && "$(stat -c '%h' -- "$1")" == 1 ]]; }
+private_file() { owned_file "$1" && [[ "$(stat -c '%a' -- "$1")" == 600 ]]; }
+secure_file() {
+  owned_file "$1" && chmod 600 -- "$1" && private_file "$1"
+}
+atomic_write() {
+  local temporary
+  temporary=$(mktemp -- "$state/.write.XXXXXXXX")
+  if ! cat > "$temporary" || ! secure_file "$temporary" || ! mv -fT -- "$temporary" "$1"; then
+    rm -f -- "$temporary"
+    return 1
+  fi
+  private_file "$1"
+}
+for file in backend supabase.env preview-access.txt vapid.env synthetic-administrator.json synthetic-testers.json build-receipt launcher-phase launcher.lock; do
+  if [[ -e "$state/$file" || -L "$state/$file" ]]; then
+    secure_file "$state/$file" || { printf 'Unsafe preview state file: %s\n' "$file"; exit 1; }
+  fi
+done
 verify_only=false
 if [[ "${1:-}" == --verify-release ]]; then
   verify_only=true
@@ -42,15 +61,16 @@ if [[ "${1:-}" == --verify-release ]]; then
        ':(exclude)docs' ':(exclude).github' \
        ':(exclude)scripts/start-protected-preview.sh' ':(exclude)scripts/protected-preview.mjs' \
        ':(exclude)scripts/verify-protected-preview.mjs' ':(exclude)scripts/preview-forwarding.mjs' \
+       ':(exclude)scripts/preview-realtime.mjs' ':(exclude)scripts/seed-protected-preview.mjs' \
        ':(exclude)tests/integration/preview-forwarding.test.mjs'; then
     echo 'Source differs from the existing preview build. A new build is required.'
     exit 1
   fi
 fi
-mkdir -p -m 700 -- "$state"
-[[ -O "$state" && "$(stat -c '%a' "$state")" == 700 ]] || { echo 'The preview directory must be owner-only.'; exit 1; }
 export UNFOLD_PREVIEW_ORIGIN="https://${CODESPACE_NAME}-3400.app.github.dev"
-exec 9>"$state/launcher.lock"
+if [[ ! -f "$state/launcher.lock" ]]; then (set -o noclobber; : > "$state/launcher.lock") 2>/dev/null || true; fi
+secure_file "$state/launcher.lock"
+exec 9<>"$state/launcher.lock"
 if flock -n 9; then
   node scripts/stop-preview-gateway.mjs
 else
@@ -59,7 +79,7 @@ else
   node scripts/stop-preview-gateway.mjs
   flock -w 10 9 || { echo 'The previous preview launcher has not exited yet.'; exit 1; }
 fi
-printf 'starting\n' > "$state/launcher-phase"
+printf 'starting\n' | atomic_write "$state/launcher-phase"
 
 # Import only complete, private legacy state on the first successful upgrade.
 if [[ ! -f "$state/backend" ]]; then
@@ -70,7 +90,7 @@ if [[ ! -f "$state/backend" ]]; then
       private_file "$old/$file" || continue 2
     done
     for file in preview-access.txt vapid.env synthetic-administrator.json synthetic-testers.json; do
-      cp -- "$old/$file" "$state/$file"
+      atomic_write "$state/$file" < "$old/$file"
     done
     printf 'legacy\n' | atomic_write "$state/backend"
     echo 'Recovered the previous private preview state.'
@@ -106,13 +126,14 @@ if ! cli status > /dev/null 2>&1; then
     [[ -n "$project_id" ]] && docker volume inspect "supabase_db_$project_id" >/dev/null 2>&1 ||
       { echo 'The existing isolated database volume is unavailable.'; exit 1; }
   fi
+  atomic_write "$state/supabase-start.log" </dev/null
   cli start -x imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,studio > "$state/supabase-start.log" 2>&1 ||
     { echo 'The isolated Supabase stack could not start. Inspect the private supabase-start.log.'; exit 1; }
 fi
-cli status -o env > "$state/supabase.env.new"
+stack_settings=$(cli status -o env)
 # Extract only the local CLI values. The output is never interpreted as shell code.
 setting() {
-  sed -n -e "s/^$1=\(\"\)\{0,1\}\([^\"]*\)\(\"\)\{0,1\}$/\2/p" "$state/supabase.env.new"
+  sed -n -e "s/^$1=\(\"\)\{0,1\}\([^\"]*\)\(\"\)\{0,1\}$/\2/p" <<< "$stack_settings"
 }
 API_URL=$(setting API_URL)
 DB_URL=$(setting DB_URL)
@@ -125,7 +146,8 @@ publishable=$(setting PUBLISHABLE_KEY)
 secret=$(setting SECRET_KEY)
 export NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="${publishable:-$(setting ANON_KEY)}"
 export SUPABASE_SERVICE_ROLE_KEY="${secret:-$(setting SERVICE_ROLE_KEY)}" SUPABASE_DB_URL="$DB_URL"
-mv -f "$state/supabase.env.new" "$state/supabase.env"
+printf '%s\n' "$stack_settings" | atomic_write "$state/supabase.env"
+unset stack_settings
 # Check the existing database before applying incremental migrations.
 node --input-type=module -e '
   import pg from "pg";
@@ -137,6 +159,7 @@ node --input-type=module -e '
   } finally { await db.end(); }
 '
 if [[ "$verify_only" == false ]]; then
+  atomic_write "$state/migrations.log" </dev/null
   cli migration up --local > "$state/migrations.log" 2>&1 ||
     { echo 'The local preview migrations failed. Inspect the private migrations.log.'; exit 1; }
 fi
@@ -175,6 +198,9 @@ app= gateway=
 trap 'if [[ -n "$gateway" ]]; then kill "$gateway" 2>/dev/null || true; fi; if [[ -n "$app" ]]; then kill "$app" 2>/dev/null || true; fi' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+for file in application.log gateway.log verification.log; do
+  atomic_write "$state/$file" </dev/null
+done
 node node_modules/next/dist/bin/next start --hostname 127.0.0.1 > "$state/application.log" 2>&1 &
 app=$!
 ready() {
@@ -193,6 +219,7 @@ ready "$gateway" --header "Host: ${UNFOLD_PREVIEW_ORIGIN#https://}" http://local
   { echo 'The protected gateway could not start.'; exit 1; }
 printf 'Private preview files are in %s\n' "$state"
 printf 'Protected preview %s\n' "$UNFOLD_PREVIEW_ORIGIN"
-node scripts/verify-protected-preview.mjs "$state"
-printf 'ready\n' > "$state/launcher-phase"
+node scripts/verify-protected-preview.mjs "$state" 2>&1 | tee "$state/verification.log"
+private_file "$state/verification.log"
+printf 'ready\n' | atomic_write "$state/launcher-phase"
 wait "$gateway"

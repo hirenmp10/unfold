@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { test } from 'node:test'
 import WebSocket from 'next/dist/compiled/ws/index.js'
 import { previewRequestHeaders, previewResponseDiagnostic } from '../../scripts/preview-forwarding.mjs'
+import { subscribePreview, transportFailure } from '../../scripts/preview-realtime.mjs'
 
 const origin = 'https://regression-codespace-3400.app.github.dev'
 
@@ -111,4 +112,55 @@ test('diagnostics omit arbitrary header values and identify recognized relay res
   assert.match(summary({ location: 'https://github.dev/pf-signin?state=sentinel' }), /403, GitHub relay/)
   assert.match(summary({ 'x-unfold-preview': 'gateway', 'x-unfold-preview-rejection': 'sentinel' }), /^HTTP 403, UNFOLD gateway$/)
   assert.match(summary({ location: 'https://github.dev.outside.example.com/pf-signin?state=sentinel' }), /upstream response/)
+})
+
+test('Realtime separates HTTP upgrade, provider rejection, acknowledgement timeout and event delivery', async t => {
+  const server = new WebSocket.Server({ host: '127.0.0.1', port: 0 })
+  await once(server, 'listening')
+  t.after(() => {
+    for (const client of server.clients) client.terminate()
+    server.close()
+  })
+  const subscribe = (scenario, timeout = 1000) => {
+    const evidence = []
+    const subscription = subscribePreview({
+      path: 'forwarded', origin, url: 'ws://127.0.0.1:' + server.address().port + '/' + scenario,
+      headers: {}, topic: 'realtime:test', accessToken: 'fixture-token',
+      changes: [{ table: 'fixture' }], trace: item => evidence.push(item), timeout,
+    })
+    t.after(subscription.stop)
+    return { ...subscription, evidence }
+  }
+  server.on('connection', (socket, request) => {
+    socket.on('message', raw => {
+      const join = JSON.parse(raw)
+      const send = (event, payload, ref = join.ref) => socket.send(JSON.stringify({ topic: join.topic, event, payload, ref }))
+      if (request.url === '/wrong-reference') return send('phx_reply', { status: 'ok' }, 'other')
+      if (request.url === '/expired') return send('phx_reply', { status: 'error', response: { reason: 'JWT expired fixture-token' } })
+      send('phx_reply', { status: 'ok', response: { postgres_changes: [{ table: 'fixture' }] } })
+      if (request.url === '/provider-error') {
+        send('system', { status: 'error', message: 'Database filter fixture-token invalid' })
+      } else if (request.url === '/delivered') {
+        send('postgres_changes', { data: { table: 'fixture' } })
+      } else if (request.url === '/disconnected') socket.close(1011, 'fixture-token')
+    })
+  })
+  const expired = subscribe('expired')
+  await assert.rejects(expired.ready, { message: 'forwarded Realtime joining — provider rejected expired token' })
+  assert.match(expired.evidence.join(' '), /HTTP 101/)
+  await assert.rejects(subscribe('wrong-reference', 100).ready, /joining — no subscription acknowledgement/)
+  const providerError = subscribe('provider-error')
+  await providerError.ready
+  await assert.rejects(providerError.event(()=>true,'interest'), { message: 'forwarded Realtime subscribed — provider rejected database filter' })
+  const silent = subscribe('no-event', 100)
+  await silent.ready
+  await assert.rejects(silent.event(()=>true,'interest'), /no matching event after acknowledgement \(0 change frames seen\)/)
+  const closed = subscribe('disconnected')
+  await closed.ready
+  await assert.rejects(closed.event(()=>true,'interest'), { message: 'forwarded Realtime subscribed — socket closed (code 1011)' })
+  const delivered = subscribe('delivered')
+  await delivered.ready
+  await delivered.event(frame=>frame.table==='fixture','interest')
+  assert.match(delivered.evidence.join(' '), /interest event received/)
+  assert.equal(transportFailure({ cause: { code: 'ECONNRESET', message: 'fixture-token' } }), 'connection closed')
 })

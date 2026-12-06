@@ -95,7 +95,7 @@ const server=createServer((req,res)=>{
   delete headers['x-github-token']
   if(write||headers.origin===preview.origin)headers.origin=app.origin
   const upstream=httpRequest(app.origin+req.url,{method:req.method,headers},incoming=>{
-    const output={...incoming.headers,...privateHeaders}
+    const output={...incoming.headers,...privateHeaders,'x-unfold-preview-upstream':'application'}
     if(output.location?.startsWith(app.origin+'/'))output.location=preview.origin+output.location.slice(app.origin.length)
     if(output['set-cookie']&&preview.protocol==='https:'){
       output['set-cookie']=output['set-cookie'].map(value=>/;\s*Secure/i.test(value)?value:value+'; Secure')
@@ -120,28 +120,47 @@ const server=createServer((req,res)=>{
     }
   })
   upstream.setTimeout(30000,()=>upstream.destroy())
-  upstream.on('error',()=>{if(!res.headersSent)res.writeHead(502,privateHeaders);res.end()})
+  upstream.on('error',()=>{if(!res.headersSent)res.writeHead(502,{...privateHeaders,'x-unfold-preview-rejection':'app-connection'});res.end()})
   req.pipe(upstream)
 })
 
 server.on('upgrade',(req,socket,head)=>{
-  const reject=(status,reason)=>socket.end(
-    'HTTP/1.1 '+status+'\r\nConnection: close\r\nContent-Length: 0\r\nCache-Control: private, no-store\r\n'+
-    'X-Unfold-Preview: gateway\r\nX-Unfold-Preview-Rejection: '+reason+'\r\n\r\n')
+  const probe=/[?&]preview_probe=([a-f0-9]{12})(?:&|$)/.exec(req.url??'')?.[1]
+  const report=(event)=>{if(probe)console.log('preview-ws '+probe+' '+event)}
+  const reject=(status,reason)=>{
+    report('rejected '+reason)
+    socket.end('HTTP/1.1 '+status+'\r\nConnection: close\r\nContent-Length: 0\r\nCache-Control: private, no-store\r\n'+
+      'X-Unfold-Preview: gateway\r\nX-Unfold-Preview-Rejection: '+reason+'\r\n\r\n')
+  }
   if(!allowedHost(req)||!req.url?.startsWith(socketPath+'?')||
      req.headers.upgrade?.toLowerCase()!=='websocket')return reject('404 Not Found','endpoint')
   if(!isAuthorized(req))return reject('401 Unauthorized','authorization')
   if(!fromPreview(req))return reject('403 Forbidden','origin')
+  report('upgrade received')
   const upstream=connect(Number(supabase.port),supabase.hostname,()=>{
+    report('connected to loopback')
     const headers={host:supabase.host,origin:app.origin,connection:'Upgrade',upgrade:'websocket'}
     for(const key of ['sec-websocket-key','sec-websocket-version','sec-websocket-protocol','sec-websocket-extensions']){
       if(req.headers[key])headers[key]=req.headers[key]
     }
-    upstream.write(`GET ${req.url} HTTP/1.1\r\n`+Object.entries(headers).map(([key,value])=>key+': '+value).join('\r\n')+'\r\n\r\n')
+    const target=new URL(req.url,supabase)
+    target.searchParams.delete('preview_probe')
+    upstream.write(`GET ${target.pathname+target.search} HTTP/1.1\r\n`+Object.entries(headers).map(([key,value])=>key+': '+value).join('\r\n')+'\r\n\r\n')
     upstream.write(head)
     socket.pipe(upstream).pipe(socket)
   })
-  upstream.on('error',()=>socket.destroy())
+  if(probe){
+    let statusLine=''
+    const readStatus=chunk=>{
+      statusLine+=chunk.toString('ascii',0,64-statusLine.length)
+      if(!statusLine.includes('\r\n')&&statusLine.length<64)return
+      upstream.off('data',readStatus)
+      const code=/^HTTP\/1\.[01] ([1-5][0-9]{2}) /.exec(statusLine)?.[1]
+      if(code)report('loopback HTTP '+code)
+    }
+    upstream.on('data',readStatus)
+  }
+  upstream.on('error',()=>{report('loopback connection error');socket.destroy()})
   socket.on('error',()=>upstream.destroy())
   socket.on('close',()=>upstream.destroy())
 })

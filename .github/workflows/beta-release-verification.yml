@@ -91,8 +91,11 @@ jobs:
           set +a
           node scripts/seed-protected-preview.mjs "$state"
           sha256sum "$state/synthetic-administrator.json" "$state/synthetic-testers.json" > "$state/fixture-checksums"
+          chmod 666 "$state/synthetic-administrator.json" "$state/synthetic-testers.json"
           node scripts/seed-protected-preview.mjs "$state"
           sha256sum --status -c "$state/fixture-checksums"
+          test "$(stat -c '%a' "$state/synthetic-administrator.json")" = 600
+          test "$(stat -c '%a' "$state/synthetic-testers.json")" = 600
           export UNFOLD_PREVIEW_ACCESS_CODE
           UNFOLD_PREVIEW_ACCESS_CODE=$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')
           printf '%s\n' "$UNFOLD_PREVIEW_ACCESS_CODE" > "$state/preview-access.txt"

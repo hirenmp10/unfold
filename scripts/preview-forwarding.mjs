@@ -19,8 +19,9 @@ export function isRelaySignIn(location, origin) {
 export function previewResponseDiagnostic(status, header, origin) {
   const reason = header('x-unfold-preview-rejection')
   if (header('x-unfold-preview') === 'gateway') {
-    const known = ['origin', 'access-code', 'authorization', 'endpoint'].includes(reason)
-    return `HTTP ${status}, UNFOLD gateway${known ? ', rejection=' + reason : ''}`
+    const known = ['origin', 'access-code', 'authorization', 'endpoint', 'app-connection'].includes(reason)
+    const app = header('x-unfold-preview-upstream') === 'application'
+    return `HTTP ${status}, ${app ? 'UNFOLD application via gateway' : 'UNFOLD gateway'}${known ? ', rejection=' + reason : ''}`
   }
   if (isRelaySignIn(header('location'), origin) || header('x-github-request-id')) {
     return `HTTP ${status}, GitHub relay`
