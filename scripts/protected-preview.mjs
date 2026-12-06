@@ -3,7 +3,9 @@ import {createServer,request as httpRequest} from 'node:http'
 import {connect} from 'node:net'
 
 const app=new URL('http://localhost:3000')
-const supabase=new URL('http://127.0.0.1:54321')
+const apiPort=process.env.UNFOLD_PREVIEW_API_PORT??'54321'
+if(!['54321','55471'].includes(apiPort))throw new Error('Use the dedicated loopback preview API.')
+const supabase=new URL('http://127.0.0.1:'+apiPort)
 const preview=new URL(process.env.UNFOLD_PREVIEW_ORIGIN)
 const accessCode=process.env.UNFOLD_PREVIEW_ACCESS_CODE
 if (!accessCode?.match(/^[a-zA-Z0-9_-]{32,128}$/)||
@@ -29,7 +31,7 @@ const bridge=`(() => {
   globalThis.WebSocket = class extends Socket {
     constructor(input, protocols) {
       const url = new URL(input, location.href);
-      if (['localhost','127.0.0.1'].includes(url.hostname) && url.port === '54321' && url.pathname === '${socketPath}') {
+      if (['localhost','127.0.0.1'].includes(url.hostname) && url.port === '${apiPort}' && url.pathname === '${socketPath}') {
         url.host = location.host;
         url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
       }

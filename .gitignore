@@ -24,3 +24,5 @@ supabase/.branches/
 *.key
 
 beta-screenshots/
+
+/.unfold-preview/

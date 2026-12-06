@@ -2,63 +2,118 @@
 set -euo pipefail
 umask 077
 
-if [[ "${CODESPACES:-}" != true || -z "${CODESPACE_NAME:-}" || -z "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-}" ]]; then
-  echo 'Start this launcher in a fresh personal GitHub Codespace.'
+if [[ "${CODESPACES:-}" != true || ! "${CODESPACE_NAME:-}" =~ ^[a-z0-9-]+$ ||
+      "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-}" != app.github.dev || $# != 0 ]]; then
+  echo 'Run this command without arguments from the UNFOLD checkout in your Codespace.'
   exit 1
 fi
-
+cd "$(git rev-parse --show-toplevel)"
 for file in .env .env.local .env.production .env.production.local; do
   if [[ -e "$file" ]]; then
-    echo 'Use a fresh checkout with no local or deployed environment files.'
+    echo 'Remove conflicting environment files from this preview checkout before starting.'
     exit 1
   fi
 done
-
 docker info >/dev/null
-export UNFOLD_PREVIEW_ORIGIN="https://${CODESPACE_NAME}-3400.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}"
-export UNFOLD_PREVIEW_ACCESS_CODE
-resume=false
-verify_release=false
-if [[ $# -eq 2 && ( "$1" == --resume || "$1" == --verify-release ) ]]; then
-  resume=true
-  if [[ "$1" == --verify-release ]]; then verify_release=true; fi
-  state=$(realpath -e -- "$2")
-  if [[ ! -O "$state" || "$(stat -c '%a' "$state")" != 700 ||
-        ! -f "$state/preview-access.txt" || ! -f "$state/vapid.env" ||
-        ! -f "$state/supabase.env" || ! -f "$state/synthetic-testers.json" || ! -f .next/BUILD_ID ]]; then
-    echo 'Resume requires the original private preview directory and an existing build.'
-    exit 1
-  fi
-  npx --no-install supabase status >/dev/null
-  UNFOLD_PREVIEW_ACCESS_CODE=$(<"$state/preview-access.txt")
-elif [[ $# -eq 0 ]]; then
-  state=$(mktemp -d "${TMPDIR:-/tmp}/unfold-device-preview.XXXXXXXX")
-  UNFOLD_PREVIEW_ACCESS_CODE=$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))")
-  printf '%s\n' "$UNFOLD_PREVIEW_ACCESS_CODE" > "$state/preview-access.txt"
-  npm ci
-  if npx supabase status >/dev/null 2>&1; then
-    echo 'A local Supabase stack already exists. Use a fresh Codespace for this preview.'
-    exit 1
-  fi
-  npx supabase start -x imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,studio
-  npx supabase status -o env > "$state/supabase.env"
+state="$PWD/.unfold-preview"
+git check-ignore -q -- "$state/" || { echo 'The private preview directory must be ignored by Git.'; exit 1; }
+[[ ! -L "$state" ]] || { echo 'The preview directory cannot be a symlink.'; exit 1; }
+mkdir -p -m 700 -- "$state"
+[[ -O "$state" && "$(stat -c '%a' "$state")" == 700 ]] || { echo 'The preview directory must be owner-only.'; exit 1; }
+export UNFOLD_PREVIEW_ORIGIN="https://${CODESPACE_NAME}-3400.app.github.dev"
+exec 9>"$state/launcher.lock"
+if flock -n 9; then
+  node scripts/stop-preview-gateway.mjs
 else
-  echo 'Usage: start-protected-preview.sh [--resume|--verify-release PRIVATE_PREVIEW_DIRECTORY]'
-  exit 1
+  [[ -f "$state/launcher-phase" && "$(cat "$state/launcher-phase")" == ready ]] ||
+    { echo 'Another preview launcher is still starting or verifying.'; exit 1; }
+  node scripts/stop-preview-gateway.mjs
+  flock -w 10 9 || { echo 'The previous preview launcher has not exited yet.'; exit 1; }
 fi
-# Reuse only the connection generated for this Codespace's isolated stack.
-source "$state/supabase.env"
-if [[ "$API_URL" != 'http://127.0.0.1:54321' && "$API_URL" != 'http://localhost:54321' ]]; then
-  echo 'Unexpected Supabase endpoint. It must use the new loopback stack.'
-  exit 1
+printf 'starting\n' > "$state/launcher-phase"
+
+private_file() { [[ -f "$1" && ! -L "$1" && -O "$1" && "$(stat -c '%a' "$1")" == 600 ]]; }
+atomic_write() { cat > "$1.new"; mv -f -- "$1.new" "$1"; }
+
+# Import only complete, private legacy state on the first successful upgrade.
+if [[ ! -f "$state/backend" ]]; then
+  shopt -s nullglob
+  for old in "${TMPDIR:-/tmp}"/unfold-device-preview.* /tmp/unfold-device-preview.*; do
+    [[ -d "$old" && ! -L "$old" && -O "$old" && "$(stat -c '%a' "$old")" == 700 ]] || continue
+    for file in preview-access.txt vapid.env synthetic-administrator.json synthetic-testers.json; do
+      private_file "$old/$file" || continue 2
+    done
+    for file in preview-access.txt vapid.env synthetic-administrator.json synthetic-testers.json; do
+      cp -- "$old/$file" "$state/$file"
+    done
+    printf 'legacy\n' | atomic_write "$state/backend"
+    echo 'Recovered the previous private preview state.'
+    break
+  done
 fi
-if [[ "$DB_URL" != postgresql://*@127.0.0.1:54322/postgres && "$DB_URL" != postgresql://*@localhost:54322/postgres ]]; then
-  echo 'Unexpected database endpoint. It must use the new loopback stack.'
-  exit 1
+if [[ ! -f "$state/backend" ]]; then
+  printf 'isolated\n' | atomic_write "$state/backend"
+  echo 'Legacy preview state is unavailable. Using an independent synthetic stack.'
+fi
+mode=$(<"$state/backend")
+case "$mode" in
+  legacy) api_port=54321; db_port=54322; workdir="$PWD" ;;
+  isolated) api_port=55471; db_port=55472; workdir="$state/stack" ;;
+  *) echo 'Invalid preview backend marker.'; exit 1 ;;
+esac
+if [[ "$mode" == isolated ]]; then
+  mkdir -p -m 700 "$workdir/supabase"
+  sed -e 's/^project_id = .*/project_id = "unfold-device-preview"/' \
+    -e 's/^port = 54321/port = 55471/' -e 's/^port = 54322/port = 55472/' \
+    -e 's/^port = 54324/port = 55474/' supabase/config.toml > "$workdir/supabase/config.toml"
+  cp -R supabase/migrations supabase/templates "$workdir/supabase/"
 fi
 
-export NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-${ANON_KEY}}"
-export SUPABASE_SERVICE_ROLE_KEY="${SECRET_KEY:-${SERVICE_ROLE_KEY}}" SUPABASE_DB_URL="$DB_URL"
+npm ci
+cli() { npx --no-install supabase --workdir "$workdir" "$@"; }
+if ! cli status > /dev/null 2>&1; then
+  cli start -x imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,studio > "$state/supabase-start.log" 2>&1 ||
+    { echo 'The isolated Supabase stack could not start. Inspect the private supabase-start.log.'; exit 1; }
+fi
+cli status -o env > "$state/supabase.env.new"
+# Extract only the local CLI values. The output is never interpreted as shell code.
+setting() {
+  sed -n -e "s/^$1=\(\"\)\{0,1\}\([^\"]*\)\(\"\)\{0,1\}$/\2/p" "$state/supabase.env.new"
+}
+API_URL=$(setting API_URL)
+DB_URL=$(setting DB_URL)
+if [[ "$API_URL" != "http://127.0.0.1:$api_port" && "$API_URL" != "http://localhost:$api_port" ]] ||
+   [[ "$DB_URL" != postgresql://*@127.0.0.1:"$db_port"/postgres && "$DB_URL" != postgresql://*@localhost:"$db_port"/postgres ]]; then
+  echo 'The database and API must belong to the expected local preview stack.'
+  exit 1
+fi
+publishable=$(setting PUBLISHABLE_KEY)
+secret=$(setting SECRET_KEY)
+export NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="${publishable:-$(setting ANON_KEY)}"
+export SUPABASE_SERVICE_ROLE_KEY="${secret:-$(setting SERVICE_ROLE_KEY)}" SUPABASE_DB_URL="$DB_URL"
+mv -f "$state/supabase.env.new" "$state/supabase.env"
+# Check the existing database before applying incremental migrations.
+node --input-type=module -e '
+  import pg from "pg";
+  const db=new pg.Client({connectionString:process.env.SUPABASE_DB_URL});
+  await db.connect();
+  try {
+    const {rows:[row]}=await db.query("select count(*)::int as outsiders from auth.users where email is null or email not like $1", ["%@example.com"]);
+    if(row.outsiders) throw new Error("Preview stack contains a non-fictional identity.");
+  } finally { await db.end(); }
+'
+cli migration up --local > "$state/migrations.log" 2>&1 ||
+  { echo 'The local preview migrations failed. Inspect the private migrations.log.'; exit 1; }
+
+if ! private_file "$state/preview-access.txt"; then
+  node -e 'console.log(require("node:crypto").randomBytes(32).toString("base64url"))' | atomic_write "$state/preview-access.txt"
+fi
+if ! private_file "$state/vapid.env"; then
+  node -e 'const k=require("web-push").generateVAPIDKeys();console.log("PUSH_VAPID_PUBLIC_KEY="+k.publicKey+"\nPUSH_VAPID_PRIVATE_KEY="+k.privateKey)' | atomic_write "$state/vapid.env"
+fi
+export UNFOLD_PREVIEW_ACCESS_CODE
+UNFOLD_PREVIEW_ACCESS_CODE=$(<"$state/preview-access.txt")
+export UNFOLD_PREVIEW_API_PORT="$api_port"
 export APP_ORIGIN=http://localhost:3000 NEXT_PUBLIC_UNFOLD_BETA=true NEXT_PUBLIC_ENABLE_DEMO=false NEXT_PUBLIC_EVALUATOR_ONLY=false
 export BETA_REGISTRATION_MODE=invite_only BETA_PUBLIC_REGISTRATION_APPROVED=false BETA_GOOGLE_ENABLED=false
 if [[ -n "${GEMINI_API_KEY:-}" && "${BETA_AI_NO_BILLING:-}" == true ]]; then
@@ -68,42 +123,33 @@ else
 fi
 export BETA_INVITE_MAIL_ENABLED=false BETA_SMTP_CONFIGURED=false BETA_TURNSTILE_SITE_KEY= BETA_TURNSTILE_SECRET_KEY=
 export PUSH_VAPID_SUBJECT="$UNFOLD_PREVIEW_ORIGIN" PUSH_VAPID_PUBLIC_KEY PUSH_VAPID_PRIVATE_KEY
-if [[ "$resume" == false ]]; then
-  node --input-type=commonjs -e "const {publicKey,privateKey}=require('web-push').generateVAPIDKeys(); process.stdout.write('PUSH_VAPID_PUBLIC_KEY='+publicKey+'\\nPUSH_VAPID_PRIVATE_KEY='+privateKey+'\\n')" > "$state/vapid.env"
-fi
-source "$state/vapid.env"
+PUSH_VAPID_PUBLIC_KEY=$(sed -n 's/^PUSH_VAPID_PUBLIC_KEY=//p' "$state/vapid.env")
+PUSH_VAPID_PRIVATE_KEY=$(sed -n 's/^PUSH_VAPID_PRIVATE_KEY=//p' "$state/vapid.env")
 
-if [[ "$resume" == false ]]; then
-  node --import tsx scripts/bootstrap-beta.ts synthetic-owner@example.com "$state/synthetic-owner-invite.txt"
-  npm run build
-elif [[ "$verify_release" == true ]]; then
-  npm ci
-  npm run build
-  printf 'Built candidate %s\n' "$(git rev-parse HEAD)"
-fi
+npm run build
+printf 'Built candidate %s\n' "$(git rev-parse HEAD)"
+app= gateway=
+trap 'if [[ -n "$gateway" ]]; then kill "$gateway" 2>/dev/null || true; fi; if [[ -n "$app" ]]; then kill "$app" 2>/dev/null || true; fi' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 node node_modules/next/dist/bin/next start --hostname 127.0.0.1 > "$state/application.log" 2>&1 &
 app=$!
-trap 'kill "$app" 2>/dev/null || true' EXIT
-for attempt in {1..30}; do
-  if curl --silent --fail --output /dev/null http://localhost:3000/login; then break; fi
-  sleep 1
-done
-curl --silent --fail --output /dev/null http://localhost:3000/login
-if [[ "$resume" == false ]]; then
-  node scripts/seed-protected-preview.mjs "$state"
-fi
-printf 'Private preview setup files are in %s\n' "$state"
-printf 'HTTPS origin after port 3400 is forwarded by Codespaces: %s\n' "$UNFOLD_PREVIEW_ORIGIN"
-if [[ "$verify_release" == false ]]; then
-  node scripts/protected-preview.mjs
-else
-  node scripts/protected-preview.mjs &
-  gateway=$!
-  trap 'kill "$gateway" "$app" 2>/dev/null || true' EXIT
-  for attempt in {1..15}; do
-    if curl --silent --fail --output /dev/null --header "Host: ${UNFOLD_PREVIEW_ORIGIN#https://}" http://localhost:3400/__preview-access; then break; fi
+ready() {
+  for attempt in {1..30}; do
+    kill -0 "$1" 2>/dev/null || return 1
+    if curl --silent --fail --max-time 2 --output /dev/null "${@:2}"; then return 0; fi
     sleep 1
   done
-  node scripts/verify-protected-preview.mjs "$state"
-  wait "$gateway"
-fi
+  return 1
+}
+ready "$app" http://localhost:3000/login || { echo 'The preview application could not start.'; exit 1; }
+node scripts/seed-protected-preview.mjs "$state"
+node scripts/protected-preview.mjs > "$state/gateway.log" 2>&1 &
+gateway=$!
+ready "$gateway" --header "Host: ${UNFOLD_PREVIEW_ORIGIN#https://}" http://localhost:3400/__preview-access ||
+  { echo 'The protected gateway could not start.'; exit 1; }
+printf 'Private preview files are in %s\n' "$state"
+printf 'Protected preview %s\n' "$UNFOLD_PREVIEW_ORIGIN"
+node scripts/verify-protected-preview.mjs "$state"
+printf 'ready\n' > "$state/launcher-phase"
+wait "$gateway"

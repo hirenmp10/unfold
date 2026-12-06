@@ -23,7 +23,8 @@ function stackSetting(name){
   return value?.replace(/^"|"$/g,'')
 }
 const backend=new URL(stackSetting('API_URL'))
-assert(['localhost','127.0.0.1'].includes(backend.hostname)&&backend.port==='54321','Preview verification requires the disposable loopback backend.')
+assert(backend.protocol==='http:'&&['localhost','127.0.0.1'].includes(backend.hostname)&&
+  ['54321','55471'].includes(backend.port),'Preview verification requires the disposable loopback backend.')
 const publishable=stackSetting('PUBLISHABLE_KEY')??stackSetting('ANON_KEY')
 assert(publishable,'Missing preview Realtime public key.')
 

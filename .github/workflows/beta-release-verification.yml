@@ -24,8 +24,8 @@ jobs:
       - name: Start an isolated Supabase stack
         run: |
           sed -i -e 's/^project_id = .*/project_id = "unfold-safari-release"/' \
-            -e 's/^port = 54321/port = 55401/' -e 's/^port = 54322/port = 55402/' \
-            -e 's/^port = 54324/port = 55404/' supabase/config.toml
+            -e 's/^port = 54321/port = 55471/' -e 's/^port = 54322/port = 55472/' \
+            -e 's/^port = 54324/port = 55474/' supabase/config.toml
           npx supabase start -x imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,studio > "$RUNNER_TEMP/supa-start"
       - name: Configure candidate and synthetic fixtures
         run: |
@@ -83,16 +83,20 @@ jobs:
         run: |
           umask 077
           state=$(mktemp -d)
-          sed 's/:55401/:54321/g' "$RUNNER_TEMP/supa-env" > "$state/supabase.env"
-          node -e 'process.stdout.write(JSON.stringify({email:"beta-admin@example.com",password:"DisposableBrowserFixture51!"}))' > "$state/synthetic-administrator.json"
+          cp "$RUNNER_TEMP/supa-env" "$state/supabase.env"
+          set -a
+          source .env.local
+          set +a
+          node scripts/seed-protected-preview.mjs "$state"
+          sha256sum "$state/synthetic-administrator.json" "$state/synthetic-testers.json" > "$state/fixture-checksums"
+          node scripts/seed-protected-preview.mjs "$state"
+          sha256sum --status -c "$state/fixture-checksums"
           export UNFOLD_PREVIEW_ACCESS_CODE
           UNFOLD_PREVIEW_ACCESS_CODE=$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')
           printf '%s\n' "$UNFOLD_PREVIEW_ACCESS_CODE" > "$state/preview-access.txt"
-          node -e 'const net=require("node:net");net.createServer(socket=>{const upstream=net.connect(55401,"127.0.0.1");socket.pipe(upstream).pipe(socket);upstream.on("error",()=>socket.destroy());socket.on("error",()=>upstream.destroy())}).listen(54321,"127.0.0.1")' &
-          proxy=$!
-          UNFOLD_PREVIEW_ORIGIN=http://localhost:3400 node scripts/protected-preview.mjs &
+          UNFOLD_PREVIEW_ORIGIN=http://localhost:3400 UNFOLD_PREVIEW_API_PORT=55471 node scripts/protected-preview.mjs &
           gateway=$!
-          trap 'kill "$proxy" "$gateway" 2>/dev/null || true' EXIT
+          trap 'kill "$gateway" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 15); do
             if curl -fsS -o /dev/null http://localhost:3400/__preview-access; then break; fi
             sleep 1
