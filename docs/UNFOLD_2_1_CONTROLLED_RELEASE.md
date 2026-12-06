@@ -40,10 +40,10 @@ The master specification also covers the Trust Centre, scoped report review, res
 
 ## Single owner action for the essential gate
 
-Use the existing Codespace. Stop only the current preview launcher in its terminal with Ctrl+C if it is still running. Run this one command from the verification branch.
+Run this from the existing Codespace checkout on the verification branch.
 
 ```bash
-git pull --ff-only && bash scripts/start-protected-preview.sh --verify-release /tmp/unfold-device-preview.X8ChFo49
+git pull --ff-only && bash scripts/start-protected-preview.sh
 ```
 
-The command builds the exact candidate once, reuses the existing private fixture directory and local database, verifies the forwarded HTTPS origin, and removes its temporary synthetic accounts. Share only the built commit, status and cleanup lines. Production authorization is already recorded. [Hosted verification and device procedure](UNFOLD_2_1_HOSTED_VERIFICATION.md)
+The launcher stores private state in the ignored, owner-only `.unfold-preview/` directory. It automatically imports complete legacy state when available. If the temporary state has disappeared, it uses a separate synthetic Supabase stack, leaving the previous database intact. The command builds the exact candidate, verifies the forwarded HTTPS origin and removes its temporary verification accounts. Share only the built commit, status and cleanup lines. Production authorization is already recorded. [Hosted verification and device procedure](UNFOLD_2_1_HOSTED_VERIFICATION.md)

@@ -13,14 +13,13 @@ The owner reported that the updated protected gateway accepted the access code, 
 
 ## One command for hosted evidence
 
-Run this in a second terminal in the existing Codespace on `unfold-v2.1-release-verification`. Leave the preview launcher running. Use its original private directory path. A pull of these verification tools and the lint dependency lockfile does not require a preview restart or rebuild.
+Run this in the existing Codespace checkout on `unfold-v2.1-release-verification`.
 
 ```bash
-git pull --ff-only
-node scripts/verify-protected-preview.mjs /tmp/unfold-device-preview.YOUR_ORIGINAL_DIRECTORY
+git pull --ff-only && bash scripts/start-protected-preview.sh
 ```
 
-The command uses existing private fixture files. It derives the exact forwarded HTTPS origin, uses GitHub's scoped Codespace token only if the port asks for GitHub authorization, and refuses any backend that is not on loopback. It creates uniquely named fictional members and removes them after the run. It leaves the original tester profiles, moderator credentials, policy and authenticator untouched. Copy only the `PASS`, `OPEN`, `FAIL` and cleanup lines into the release record. The command uses the documented GitHub port authentication flow. [GitHub port forwarding](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace#using-command-line-tools-and-rest-clients-to-access-ports)
+The launcher uses an ignored mode-700 `.unfold-preview/` directory. It imports complete legacy state when available and initializes a separate synthetic stack when recovery is impossible. It builds the exact candidate, verifies the forwarded HTTPS origin, and removes the temporary verifier accounts. Persistent fictional tester credentials and the gateway code stay in that directory. When the old files are missing, the replacement fixture has a new access code and fictional credentials. Read those files only within the Codespace. Copy only the built commit, PASS, OPEN, FAIL and cleanup lines into the release record. [GitHub port forwarding](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace#using-command-line-tools-and-rest-clients-to-access-ports)
 
 The check covers the access gate, cookie flags, sign-in, Home, role boundaries, invite-only registration, For You, Explore, Search, New, intention filtering, Reconsider, Undo Pass, refresh, compatibility explanations, profile editing, private bio, scoped Realtime, matching, scenario privacy, mutual photo consent and withdrawal, chat, unread counts, quiet hours, VAPID key format, reporting and moderation permissions. The script verifies that the Trust Centre denies an administrator session without MFA. Positive TOTP and appeal evidence comes from the isolated browser runs above.
 
