@@ -2,7 +2,7 @@
 
 The [hosted verification record](UNFOLD_2_1_HOSTED_VERIFICATION.md) contains the verification command for the existing Codespace and the physical-device checklist.
 
-The application candidate is `70a5c90` on `unfold-v2.1-release-verification`. The preview scripts and this record are separate from the application build. The production beta still serves `770d173` with invite-only admission. The eLitmus evaluator serves its separate release. Additional expenditure was ₹0. [Beta](https://unfold-v2-beta.vercel.app) · [Evaluator](https://unfold-azure-one.vercel.app/demo)
+The application candidate is `1f8db5b` on `unfold-v2.1-release-verification`. The preview scripts and this record are separate from the application build. The production beta still serves `770d173` with invite-only admission. The eLitmus evaluator serves its separate release. Additional expenditure was ₹0. [Beta](https://unfold-v2-beta.vercel.app) · [Evaluator](https://unfold-azure-one.vercel.app/demo)
 
 ## Verified in this round
 
@@ -47,4 +47,4 @@ The live providers below need their owner-held credentials or verified sender. E
 
 Supabase per-project dashboard routes are `https://supabase.com/dashboard/project/ISOLATED_REF/auth/providers`, `/auth/url-configuration` and `/auth/smtp` after replacing `ISOLATED_REF` with the isolated project's actual reference. The production and evaluator project references are excluded.
 
-**Release state.** Automated WebKit passed. The remaining gates are an authorized, verified HTTPS preview, the physical Safari exercise, and provider checks for any integrations turned on for the release. Production promotion still requires explicit approval.
+**Release state.** Headed and headless WebKit passed against the isolated stack, including repeat fixture seeding and synthetic test cleanup. The Codespaces HTTPS verification remains open. The owner has authorized production promotion once the essential security, functionality, hosted verification and data preservation checks pass. Physical-device installation and delivery through optional external integrations remain separately tracked. [Verification run](https://github.com/hirenmp10/unfold/actions/runs/47606916852)
