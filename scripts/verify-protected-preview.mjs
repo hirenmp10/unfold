@@ -3,6 +3,7 @@ import {createECDH,randomBytes,randomUUID} from 'node:crypto'
 import {readFile,stat} from 'node:fs/promises'
 import {join} from 'node:path'
 import WebSocket from 'next/dist/compiled/ws/index.js'
+import {isRelaySignIn,previewRequestHeaders,previewResponseDiagnostic} from './preview-forwarding.mjs'
 
 const state=process.argv[2]
 const local=process.env.UNFOLD_PREVIEW_CHECK_LOCAL==='true'
@@ -37,7 +38,7 @@ function client(){
       const headers={Accept:'application/json'}
       if(relayToken)headers['X-Github-Token']=relayToken
       if(cookies.size)headers.Cookie=Array.from(cookies,([k,v])=>k+'='+v).join('; ')
-      if(method!=='GET')headers.Origin=requestOrigin
+      if(method!=='GET')Object.assign(headers,previewRequestHeaders(origin,requestOrigin))
       if(type||data!==undefined)headers['Content-Type']=type??'application/json'
       const reply=await fetch(origin+path,{
         method,headers,body:data===undefined?body:JSON.stringify(data),redirect:'manual',signal:AbortSignal.timeout(15000),
@@ -55,7 +56,9 @@ function client(){
 }
 const post=(session,operation,data={})=>session.call('/api/'+operation,{method:'POST',data})
 function status(reply,expected,label){
-  assert.equal(reply.status,expected,label)
+  const diagnostic=previewResponseDiagnostic(reply.status,name=>reply.headers.get(name),origin)
+  assert.equal(reply.status,expected,`${label} (${diagnostic})`)
+  assert.equal(reply.headers.get('x-unfold-preview')==='gateway',true,`${label} (${diagnostic})`)
   return reply
 }
 async function result(session,operation,data={}){
@@ -65,7 +68,7 @@ async function admit(session){
   const reply=status(await session.call('/__preview-access',{
     method:'POST',body:new URLSearchParams({code:access}),type:'application/x-www-form-urlencoded',
   }),303,'Preview gate accepts the existing access code')
-  assert.equal(reply.headers.get('location'),'/login')
+  assert(reply.headers.get('location')==='/login','The gateway redirected to the local login page.')
   assert(reply.headers.getSetCookie().some(c=>/HttpOnly/i.test(c)&&
     (local||(/^__Host-unfold-preview=/.test(c)&&/; Secure/i.test(c)))),'Gate cookie security')
 }
@@ -73,7 +76,8 @@ function realtime(channel,session,accessToken,changes){
   const url=new URL('/realtime/v1/websocket',origin.replace(/^http/,'ws'))
   url.searchParams.set('apikey',publishable)
   url.searchParams.set('vsn','1.0.0')
-  const headers={Origin:origin,Cookie:Array.from(session.cookies,([k,v])=>k+'='+v).join('; ')}
+  const headers={...previewRequestHeaders(origin,origin),
+    'Sec-Fetch-Mode':'websocket',Cookie:Array.from(session.cookies,([k,v])=>k+'='+v).join('; ')}
   if(relayToken)headers['X-Github-Token']=relayToken
   const socket=new WebSocket(url,{headers,handshakeTimeout:12000})
   const events=[]
@@ -83,7 +87,14 @@ function realtime(channel,session,accessToken,changes){
     socket.once('open',()=>socket.send(JSON.stringify({topic,event:'phx_join',ref:'1',payload:{
       access_token:accessToken,config:{postgres_changes:changes,private:false},
     }})))
-    socket.on('error',()=>{clearTimeout(timer);reject(new Error('Preview Realtime connection failed.'))})
+    socket.on('error',()=>{clearTimeout(timer);reject(new RealtimeHandshakeError('No HTTP response from Realtime transport.'))})
+    socket.once('unexpected-response',(_request,response)=>{
+      clearTimeout(timer)
+      const diagnostic=previewResponseDiagnostic(response.statusCode,name=>response.headers[name],origin)
+      reject(new RealtimeHandshakeError(diagnostic))
+      response.resume()
+      socket.terminate()
+    })
     socket.on('message',raw=>{
       const event=JSON.parse(String(raw))
       if(event.topic!==topic)return
@@ -106,6 +117,7 @@ function realtime(channel,session,accessToken,changes){
     },
   }
 }
+class RealtimeHandshakeError extends Error {}
 
 const profile={city:'Chennai',pronouns:'',min_age:18,max_age:50,strict_intention:false,
   intention:'Long-term relationship',interests:['Reading','Coffee walks'],personal_values:['Curiosity'],lifestyle:2,
@@ -119,20 +131,18 @@ let stage='HTTPS and gate'
 try {
   const guest=client()
   let gate=await guest.call('/__preview-access')
-  if(gate.status===302&&process.env.GITHUB_TOKEN){
-    const redirect=new URL(gate.headers.get('location'),origin)
-    assert(redirect.hostname==='github.dev'&&redirect.pathname==='/pf-signin','Unexpected gateway redirect.')
+  if(!local&&gate.status===302&&isRelaySignIn(gate.headers.get('location'),origin)&&process.env.GITHUB_TOKEN){
     relayToken=process.env.GITHUB_TOKEN
     gate=await guest.call('/__preview-access')
   }
   status(gate,200,'Protected HTTPS gateway')
-  assert.equal(gate.headers.get('x-unfold-preview'),'gateway')
-  assert.match(await gate.text(),/UNFOLD protected preview/)
+  assert(/UNFOLD protected preview/.test(await gate.text()),'The gateway served the protected access page.')
   status(await post(guest,'me'),401,'Signed-out caller blocked at the gateway')
   await admit(guest)
   status(await post(guest,'me'),401,'Gateway-only caller blocked by application authentication')
   status(await guest.call('/rest/v1/profiles'),404,'No direct database REST access')
-  status(await guest.call('/api/me',{method:'POST',data:{},requestOrigin:'https://outside.example.com'}),403,'Cross-origin write')
+  const crossOrigin=status(await guest.call('/api/me',{method:'POST',data:{},requestOrigin:'https://outside.example.com'}),403,'Cross-origin write')
+  assert.equal(crossOrigin.headers.get('x-unfold-preview-rejection'),'origin','Gateway blocked the cross-origin write')
   status(await post(guest,'register',{email:'uninvited-'+run+'@example.com',password:randomUUID(),adult:true,privacy:true,birth_date:'1994-05-02'}),400,'Public registration closed')
   console.log('PASS protected gateway, anonymous and cross-origin denial, invite-only admission')
 
@@ -263,7 +273,9 @@ try {
   }
   console.log('PASS fictional reporting, moderator enforcement and restoration policy')
 } catch(error){
-  console.error('FAIL '+stage+': '+(error instanceof assert.AssertionError?error.message:'Transport or setup error. Check the Codespace app and gateway logs.'))
+  const detail=error instanceof RealtimeHandshakeError?'Realtime handshake: '+error.message:
+    error instanceof assert.AssertionError?error.message:'Transport or setup error. Check the Codespace app and gateway logs.'
+  console.error('FAIL '+stage+': '+detail)
   process.exitCode=1
 } finally {
   for(const subscription of subscriptions)subscription.stop()

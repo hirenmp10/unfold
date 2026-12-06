@@ -3,8 +3,9 @@ set -euo pipefail
 umask 077
 
 if [[ "${CODESPACES:-}" != true || ! "${CODESPACE_NAME:-}" =~ ^[a-z0-9-]+$ ||
-      "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-}" != app.github.dev || $# != 0 ]]; then
-  echo 'Run this command without arguments from the UNFOLD checkout in your Codespace.'
+      "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-}" != app.github.dev ||
+      $# -gt 1 || ( $# == 1 && "$1" != --verify-release ) ]]; then
+  echo 'Run this command from your UNFOLD Codespace with no arguments or --verify-release.'
   exit 1
 fi
 cd "$(git rev-parse --show-toplevel)"
@@ -18,6 +19,34 @@ docker info >/dev/null
 state="$PWD/.unfold-preview"
 git check-ignore -q -- "$state/" || { echo 'The private preview directory must be ignored by Git.'; exit 1; }
 [[ ! -L "$state" ]] || { echo 'The preview directory cannot be a symlink.'; exit 1; }
+private_file() { [[ -f "$1" && ! -L "$1" && -O "$1" && "$(stat -c '%a' "$1")" == 600 ]]; }
+atomic_write() { cat > "$1.new"; mv -f -- "$1.new" "$1"; }
+verify_only=false
+if [[ "${1:-}" == --verify-release ]]; then
+  verify_only=true
+  for file in backend supabase.env preview-access.txt vapid.env synthetic-administrator.json synthetic-testers.json; do
+    private_file "$state/$file" || { echo 'The existing private preview state is incomplete.'; exit 1; }
+  done
+  [[ -s .next/BUILD_ID && -f node_modules/next/dist/bin/next ]] ||
+    { echo 'The existing preview build or dependencies are missing.'; exit 1; }
+  # This first persistent launcher predates the build receipt. Only that exact
+  # revision is supported as the receipt-less baseline for existing previews.
+  build_commit=d200122669cb7abf752867a8e9c60b98623b1507
+  if private_file "$state/build-receipt"; then
+    mapfile -t receipt < "$state/build-receipt"
+    build_commit="${receipt[0]:-}"
+    [[ "${receipt[1]:-}" == "$(<.next/BUILD_ID)" ]] || { echo 'The existing build receipt does not match.'; exit 1; }
+  fi
+  if [[ ! "$build_commit" =~ ^[a-f0-9]{40}$ || -n "$(git status --porcelain)" ]] ||
+     ! git diff --quiet "$build_commit" HEAD -- . \
+       ':(exclude)docs' ':(exclude).github' \
+       ':(exclude)scripts/start-protected-preview.sh' ':(exclude)scripts/protected-preview.mjs' \
+       ':(exclude)scripts/verify-protected-preview.mjs' ':(exclude)scripts/preview-forwarding.mjs' \
+       ':(exclude)tests/integration/preview-forwarding.test.mjs'; then
+    echo 'Source differs from the existing preview build. A new build is required.'
+    exit 1
+  fi
+fi
 mkdir -p -m 700 -- "$state"
 [[ -O "$state" && "$(stat -c '%a' "$state")" == 700 ]] || { echo 'The preview directory must be owner-only.'; exit 1; }
 export UNFOLD_PREVIEW_ORIGIN="https://${CODESPACE_NAME}-3400.app.github.dev"
@@ -31,9 +60,6 @@ else
   flock -w 10 9 || { echo 'The previous preview launcher has not exited yet.'; exit 1; }
 fi
 printf 'starting\n' > "$state/launcher-phase"
-
-private_file() { [[ -f "$1" && ! -L "$1" && -O "$1" && "$(stat -c '%a' "$1")" == 600 ]]; }
-atomic_write() { cat > "$1.new"; mv -f -- "$1.new" "$1"; }
 
 # Import only complete, private legacy state on the first successful upgrade.
 if [[ ! -f "$state/backend" ]]; then
@@ -61,7 +87,7 @@ case "$mode" in
   isolated) api_port=55471; db_port=55472; workdir="$state/stack" ;;
   *) echo 'Invalid preview backend marker.'; exit 1 ;;
 esac
-if [[ "$mode" == isolated ]]; then
+if [[ "$mode" == isolated && "$verify_only" == false ]]; then
   mkdir -p -m 700 "$workdir/supabase"
   sed -e 's/^project_id = .*/project_id = "unfold-device-preview"/' \
     -e 's/^port = 54321/port = 55471/' -e 's/^port = 54322/port = 55472/' \
@@ -69,9 +95,17 @@ if [[ "$mode" == isolated ]]; then
   cp -R supabase/migrations supabase/templates "$workdir/supabase/"
 fi
 
-npm ci
+if [[ "$verify_only" == false ]]; then npm ci; fi
 cli() { npx --no-install supabase --workdir "$workdir" "$@"; }
 if ! cli status > /dev/null 2>&1; then
+  if [[ "$verify_only" == true ]]; then
+    project_id=unfold-device-preview
+    if [[ "$mode" == legacy ]]; then
+      project_id=$(sed -n 's/^project_id = "\([^"]*\)"$/\1/p' supabase/config.toml)
+    fi
+    [[ -n "$project_id" ]] && docker volume inspect "supabase_db_$project_id" >/dev/null 2>&1 ||
+      { echo 'The existing isolated database volume is unavailable.'; exit 1; }
+  fi
   cli start -x imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,studio > "$state/supabase-start.log" 2>&1 ||
     { echo 'The isolated Supabase stack could not start. Inspect the private supabase-start.log.'; exit 1; }
 fi
@@ -102,8 +136,10 @@ node --input-type=module -e '
     if(row.outsiders) throw new Error("Preview stack contains a non-fictional identity.");
   } finally { await db.end(); }
 '
-cli migration up --local > "$state/migrations.log" 2>&1 ||
-  { echo 'The local preview migrations failed. Inspect the private migrations.log.'; exit 1; }
+if [[ "$verify_only" == false ]]; then
+  cli migration up --local > "$state/migrations.log" 2>&1 ||
+    { echo 'The local preview migrations failed. Inspect the private migrations.log.'; exit 1; }
+fi
 
 if ! private_file "$state/preview-access.txt"; then
   node -e 'console.log(require("node:crypto").randomBytes(32).toString("base64url"))' | atomic_write "$state/preview-access.txt"
@@ -126,8 +162,15 @@ export PUSH_VAPID_SUBJECT="$UNFOLD_PREVIEW_ORIGIN" PUSH_VAPID_PUBLIC_KEY PUSH_VA
 PUSH_VAPID_PUBLIC_KEY=$(sed -n 's/^PUSH_VAPID_PUBLIC_KEY=//p' "$state/vapid.env")
 PUSH_VAPID_PRIVATE_KEY=$(sed -n 's/^PUSH_VAPID_PRIVATE_KEY=//p' "$state/vapid.env")
 
-npm run build
-printf 'Built candidate %s\n' "$(git rev-parse HEAD)"
+if [[ "$verify_only" == true ]]; then
+  printf 'Reusing the preview build from %s\n' "$build_commit"
+else
+  npm run build
+  build_commit=$(git rev-parse HEAD)
+  printf 'Built candidate %s\n' "$build_commit"
+fi
+printf '%s\n%s\n' "$build_commit" "$(<.next/BUILD_ID)" | atomic_write "$state/build-receipt"
+printf 'Verification tooling %s\n' "$(git rev-parse HEAD)"
 app= gateway=
 trap 'if [[ -n "$gateway" ]]; then kill "$gateway" 2>/dev/null || true; fi; if [[ -n "$app" ]]; then kill "$app" 2>/dev/null || true; fi' EXIT
 trap 'exit 130' INT
@@ -143,7 +186,7 @@ ready() {
   return 1
 }
 ready "$app" http://localhost:3000/login || { echo 'The preview application could not start.'; exit 1; }
-node scripts/seed-protected-preview.mjs "$state"
+if [[ "$verify_only" == false ]]; then node scripts/seed-protected-preview.mjs "$state"; fi
 node scripts/protected-preview.mjs > "$state/gateway.log" 2>&1 &
 gateway=$!
 ready "$gateway" --header "Host: ${UNFOLD_PREVIEW_ORIGIN#https://}" http://localhost:3400/__preview-access ||

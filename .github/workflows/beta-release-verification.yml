@@ -21,6 +21,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Verify Codespaces forwarding compatibility
+        run: node --test tests/integration/preview-forwarding.test.mjs
       - name: Start an isolated Supabase stack
         run: |
           sed -i -e 's/^project_id = .*/project_id = "unfold-safari-release"/' \

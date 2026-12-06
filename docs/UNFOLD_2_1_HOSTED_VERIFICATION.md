@@ -13,13 +13,15 @@ The owner reported that the updated protected gateway accepted the access code, 
 
 ## One command for hosted evidence
 
-Run this in the existing Codespace checkout on `unfold-v2.1-release-verification`.
+Run this in the existing Codespace checkout on `unfold-v2.1-release-verification` after the first build and fixture setup have completed.
 
 ```bash
-git pull --ff-only && bash scripts/start-protected-preview.sh
+git pull --ff-only && bash scripts/start-protected-preview.sh --verify-release
 ```
 
-The launcher uses an ignored mode-700 `.unfold-preview/` directory. It imports complete legacy state when available and initializes a separate synthetic stack when recovery is impossible. It builds the exact candidate, verifies the forwarded HTTPS origin, and removes the temporary verifier accounts. Persistent fictional tester credentials and the gateway code stay in that directory. When the old files are missing, the replacement fixture has a new access code and fictional credentials. Read those files only within the Codespace. Copy only the built commit, PASS, OPEN, FAIL and cleanup lines into the release record. [GitHub port forwarding](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace#using-command-line-tools-and-rest-clients-to-access-ports)
+This mode reuses the owner-only `.unfold-preview/` directory, isolated database, credentials and compatible application build. It starts the updated gateway, verifies the forwarded HTTPS origin and removes temporary verifier accounts. A fresh preview can still be initialized with the launcher’s default mode.
+
+An earlier hosted gate submission returned HTTP 403 after the access page loaded. A local relay reproduces that result when it changes or strips `Origin` and the verifier omits `Sec-Fetch-Site`. The updated verifier sends browser-equivalent metadata on writes and WebSocket upgrades. Regression coverage exercises both relay behaviors and confirms cross-origin denial. The exact Codespaces result still requires a hosted run. Copy only the build and tooling commits, PASS, OPEN, FAIL and cleanup lines into the release record. Failure diagnostics report the status, recognized relay or gateway and any known rejection category. [GitHub port forwarding](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace#using-command-line-tools-and-rest-clients-to-access-ports)
 
 The check covers the access gate, cookie flags, sign-in, Home, role boundaries, invite-only registration, For You, Explore, Search, New, intention filtering, Reconsider, Undo Pass, refresh, compatibility explanations, profile editing, private bio, scoped Realtime, matching, scenario privacy, mutual photo consent and withdrawal, chat, unread counts, quiet hours, VAPID key format, reporting and moderation permissions. The script verifies that the Trust Centre denies an administrator session without MFA. Positive TOTP and appeal evidence comes from the isolated browser runs above.
 

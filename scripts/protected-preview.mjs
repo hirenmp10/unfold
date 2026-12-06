@@ -50,7 +50,7 @@ function fromPreview(req) {
 }
 
 function denyOrigin(res) {
-  return res.writeHead(403,{...privateHeaders,'content-type':'text/plain; charset=utf-8'})
+  return res.writeHead(403,{...privateHeaders,'x-unfold-preview-rejection':'origin','content-type':'text/plain; charset=utf-8'})
     .end('Open the preview in its own tab and submit from that page.')
 }
 
@@ -62,7 +62,8 @@ async function authorize(req,res) {
     if(body.length>512)return res.writeHead(413,privateHeaders).end()
   }
   const supplied=new URLSearchParams(body).get('code')??''
-  if(!same(supplied,accessCode))return res.writeHead(403,{...privateHeaders,'content-type':'text/plain'}).end('Invalid preview access code.')
+  if(!same(supplied,accessCode))return res.writeHead(403,{...privateHeaders,
+    'x-unfold-preview-rejection':'access-code','content-type':'text/plain'}).end('Invalid preview access code.')
   return res.writeHead(303,{
     ...privateHeaders,location:'/login',
     'set-cookie':`${cookie}=${session}; Path=/; HttpOnly; SameSite=Lax; Max-Age=14400`+(preview.protocol==='https:'?'; Secure':''),
@@ -91,6 +92,7 @@ const server=createServer((req,res)=>{
   const headers={...req.headers,host:app.host,'accept-encoding':'identity',
     cookie:cookies(req).filter(part=>!part.startsWith(cookie+'=')).join('; ')}
   for(const key of Object.keys(headers))if(key.startsWith('x-forwarded-'))delete headers[key]
+  delete headers['x-github-token']
   if(write||headers.origin===preview.origin)headers.origin=app.origin
   const upstream=httpRequest(app.origin+req.url,{method:req.method,headers},incoming=>{
     const output={...incoming.headers,...privateHeaders}
@@ -123,8 +125,13 @@ const server=createServer((req,res)=>{
 })
 
 server.on('upgrade',(req,socket,head)=>{
-  if(!allowedHost(req)||!isAuthorized(req)||!fromPreview(req)||
-     !req.url?.startsWith(socketPath+'?')||req.headers.upgrade?.toLowerCase()!=='websocket')return socket.destroy()
+  const reject=(status,reason)=>socket.end(
+    'HTTP/1.1 '+status+'\r\nConnection: close\r\nContent-Length: 0\r\nCache-Control: private, no-store\r\n'+
+    'X-Unfold-Preview: gateway\r\nX-Unfold-Preview-Rejection: '+reason+'\r\n\r\n')
+  if(!allowedHost(req)||!req.url?.startsWith(socketPath+'?')||
+     req.headers.upgrade?.toLowerCase()!=='websocket')return reject('404 Not Found','endpoint')
+  if(!isAuthorized(req))return reject('401 Unauthorized','authorization')
+  if(!fromPreview(req))return reject('403 Forbidden','origin')
   const upstream=connect(Number(supabase.port),supabase.hostname,()=>{
     const headers={host:supabase.host,origin:app.origin,connection:'Upgrade',upgrade:'websocket'}
     for(const key of ['sec-websocket-key','sec-websocket-version','sec-websocket-protocol','sec-websocket-extensions']){
